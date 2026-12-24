@@ -59,6 +59,7 @@ extern service Win {
     fn create_window(ex: u32, @ptr class: [u16], @ptr title: [u16], style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, instance: u64, param: u64) -> u64 = "CreateWindowExW"
     fn destroy_window(h: u64) -> i32 = "DestroyWindow"
     fn show_window(h: u64, how: i32) -> i32 = "ShowWindow"
+    fn set_window_pos(h: u64, after: i64, x: i32, y: i32, w: i32, t: i32, how: u32) -> i32 = "SetWindowPos"
     fn set_foreground(h: u64) -> i32 = "SetForegroundWindow"
     fn foreground() -> u64 = "GetForegroundWindow"
     fn find_window(@ptr class: [u16], @ptr title: Option<[u16]>) -> u64 = "FindWindowW"

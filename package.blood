@@ -10,7 +10,7 @@ Package {
             "GlobalAlloc", "GlobalFree", "GlobalLock", "GlobalUnlock", "RtlMoveMemory", "GetConsoleProcessList",
             "FreeConsole", "GetStdHandle", "GetModuleFileNameW", "GetCommandLineW", "lstrlenW", "CreateProcessW",
             "CloseHandle", "WriteFile", "RegisterClassW", "CreateWindowExW", "DestroyWindow", "ShowWindow",
-            "SetForegroundWindow", "GetForegroundWindow", "FindWindowW", "GetMessageW", "PeekMessageW",
+            "SetForegroundWindow", "SetWindowPos", "GetForegroundWindow", "FindWindowW", "GetMessageW", "PeekMessageW",
             "DispatchMessageW", "PostMessageW", "SetTimer", "RegisterHotKey", "UnregisterHotKey", "ValidateRect",
             "GetSystemMetrics", "GetCursorPos", "SetCursorPos", "GetCursorInfo", "GetIconInfo", "DrawIconEx",
             "LoadCursorW", "GetKeyState", "GetTopWindow", "GetWindow", "IsWindowVisible", "IsIconic",

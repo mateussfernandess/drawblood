@@ -33,6 +33,10 @@ fn under(list: Vec<Rect>, x: i64, y: i64) -> Rect needs { Win } {
     m
 }
 
+/// Puts the overlay above every other window. "Always on top" isn't enough: other windows are too,
+/// and the one that asked last wins. Doesn't move it or give it the keyboard.
+fn raise(h: u64) needs { Win } { let _ = Win.set_window_pos(h, -1, 0, 0, 0, 0, 0x13) }
+
 fn moved(r: Rect, dx: i64, dy: i64) -> Rect { Rect { x0: r.x0 + dx, y0: r.y0 + dy, x1: r.x1 + dx, y1: r.y1 + dy } }
 
 /// The low 16 bits of `n` as a signed number.
@@ -55,6 +59,7 @@ fn choose(o: Options) -> Option<(Rect, Shot)> needs { Win } {
     // No fade in.
     let _ = Win.set_window_attribute(h, 3, 1, 4)
     let _ = Win.show_window(h, 5)
+    raise(h)
     // Esc works even if Windows refuses to give the overlay the keyboard.
     let _ = Win.register_hotkey(h, ESC_ID, 0, 27)
     let _ = Win.set_foreground(h)
@@ -118,6 +123,8 @@ fn choose(o: Options) -> Option<(Rect, Shot)> needs { Win } {
             again = Win.peek_message(mut m, 0, 0, 0, 1) != 0
         }
         if !going { break }
+        // Something went above the overlay, and would take the mouse.
+        if Win.next_window(h, 3) != 0 { raise(h) }
         if l.dragging { l.age = (Win.ticks() - since).to_i64() }
         if l.x == old.x && l.y == old.y && l.pick == old.pick && l.dragging == old.dragging && (l.age == old.age || old.age > DRIP_MS) { continue }
         if l.dim {
