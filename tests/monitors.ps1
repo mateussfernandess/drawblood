@@ -19,6 +19,9 @@ public static class Hand {
     var s = new System.Text.StringBuilder(200);
     GetClassNameW(WindowFromPoint(((long)y << 32) | (uint)x), s, 200); return s.ToString();
   }
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint how);
+  // Puts the window with this title above everything, without giving it the keyboard.
+  public static bool Raise(string title) { return SetWindowPos(FindWindowW(null, title), new IntPtr(-1), 0, 0, 0, 0, 0x13); }
   public static bool There(string c) { return FindWindowW(c, null) != IntPtr.Zero; }
   public static void Down() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
   public static void Up() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
@@ -48,10 +51,11 @@ function WaitFor($class, $want = $true, $ms = 4000) {
   $false
 }
 # Snips by dragging from one point to another, and returns the clipboard's picture.
-function Drag($name, $x0, $y0, $x1, $y1) {
+function Drag($name, $x0, $y0, $x1, $y1, $rival = "") {
   [void][Hand]::SetCursorPos($x0, $y0); Start-Sleep -Milliseconds 150
   $p = Start-Process $Exe "snip" -PassThru -NoNewWindow; $null = $p.Handle
   Check "$name, overlay opens" (WaitFor "DrawbloodView"); Start-Sleep -Milliseconds 200
+  if ($rival) { Check "$name, the other window goes up" ([Hand]::Raise($rival)); Start-Sleep -Milliseconds 300 }
   [void][Hand]::SetCursorPos($x0, $y0); Start-Sleep -Milliseconds 60; [Hand]::Down()
   foreach ($k in 1..10) { [void][Hand]::SetCursorPos($x0 + [int](($x1 - $x0) * $k / 10), $y0 + [int](($y1 - $y0) * $k / 10)); Start-Sleep -Milliseconds 15 }
   Start-Sleep -Milliseconds 200
@@ -103,6 +107,10 @@ try {
     $got = Drag $n $x $y ($x + 400) ($y + 300)
     $d = Differ $got $want
     Check "$n, the picture matches" ($d -eq 0) "($(if ($got) { "$($got.Width)x$($got.Height)" } else { 'no picture' }), $d pixels differ)"
+    # Another window that is always on top goes above the overlay after it opened.
+    $got = Drag "$n with a rival" $x $y ($x + 400) ($y + 300) "art"
+    $d = Differ $got $want
+    Check "$n with a rival, the picture matches" ($d -eq 0) "($d pixels differ)"
     # F takes the monitor under the mouse.
     [void][Hand]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 150
     $p = Start-Process $Exe "snip" -PassThru -NoNewWindow; $null = $p.Handle
