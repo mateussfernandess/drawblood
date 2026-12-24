@@ -1,0 +1,17 @@
+/// What the windows say, in English or Portuguese.
+namespace drawblood
+
+/// `en`, or `br` when Windows is in Portuguese.
+pub fn say_in(pt: bool, en: str, br: str) -> str { if pt { br.clone() } else { en.clone() } }
+
+/// A shortcut as people write it: `ctrl+alt+d` becomes `Ctrl + Alt + D`.
+pub fn hotkey_label(name: str) -> str {
+    let out = ""
+    for part in name.split("+") {
+        if !out.is_empty() { out = "$out + " }
+        let p = part.trim()
+        let first = p[0..std.num.min(p.len(), 1)]
+        out = if p == "printscreen" { "${out}Print Screen" } else { "$out${std.text.upper(first)}${p[first.len()..p.len()]}" }
+    }
+    out
+}

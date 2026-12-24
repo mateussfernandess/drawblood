@@ -1,0 +1,267 @@
+/// The Windows calls for what sits around a snip: the icon next to the clock, its menu, the
+/// settings window, the registry and shortcuts.
+namespace drawblood
+
+@repr(C) @derive(Copy)
+struct TRACK { size: u32 = 24, flags: u32 = 2, h: u64 = 0, hover: u32 = 0 }
+
+@target(os: "windows")
+extern service Shell {
+    @c_symbol("drawblood_proc")
+    fn proc() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>
+    fn load_library(@ptr name: [u16]) -> u64 = "LoadLibraryW"
+    fn proc_number(module: u64, n: u64) -> u64 = "GetProcAddress"
+    fn attach_console(who: u32) -> i32 = "AttachConsole"
+    fn open_file(@ptr name: [u16], how: u32, share: u32, sec: u64, make: u32, flags: u32, like: u64) -> u64 = "CreateFileW"
+    fn language() -> u16 = "GetUserDefaultUILanguage"
+    fn register_message(@ptr name: [u16]) -> u32 = "RegisterWindowMessageW"
+
+    fn tray(what: u32, @ptr data: [u64]) -> i32 = "Shell_NotifyIconW"
+    fn load_image(module: u64, id: u64, kind: u32, w: i32, h: i32, how: u32) -> u64 = "LoadImageW"
+    fn destroy_icon(h: u64) -> i32 = "DestroyIcon"
+    fn new_menu() -> u64 = "CreatePopupMenu"
+    fn add_item(menu: u64, flags: u32, id: u64, @ptr text: Option<[u16]>) -> i32 = "AppendMenuW"
+    fn default_item(menu: u64, id: u32, by: u32) -> i32 = "SetMenuDefaultItem"
+    fn track_menu(menu: u64, flags: u32, x: i32, y: i32, none: i32, h: u64, rect: u64) -> i32 = "TrackPopupMenu"
+    fn destroy_menu(menu: u64) -> i32 = "DestroyMenu"
+    fn send(h: u64, m: u32, w: u64, l: u64) -> i64 = "SendMessageW"
+    fn track_mouse(mut t: TRACK) -> i32 = "TrackMouseEvent"
+    fn capture(h: u64) -> u64 = "SetCapture"
+    fn release() -> i32 = "ReleaseCapture"
+    fn window_dpi(h: u64) -> u32 = "GetDpiForWindow"
+    fn grow_for_frame(mut r: RECT, style: u32, menu: i32, ex: u32, dpi: u32) -> i32 = "AdjustWindowRectExForDpi"
+
+    fn font(h: i32, w: i32, esc: i32, turn: i32, weight: i32, italic: u32, under: u32, strike: u32, set: u32, out: u32, clip: u32, quality: u32, pitch: u32, @ptr face: [u16]) -> u64 = "CreateFontW"
+    fn text_color(dc: u64, c: u32) -> u32 = "SetTextColor"
+    fn background(dc: u64, how: i32) -> i32 = "SetBkMode"
+    fn draw_text(dc: u64, @ptr text: [u16], n: i32, mut r: RECT, how: u32) -> i32 = "DrawTextW"
+
+    fn folder(h: u64, which: i32, token: u64, flags: u32, @ptr mut path: [u16]) -> i32 = "SHGetFolderPathW"
+    fn open(h: u64, @ptr verb: [u16], @ptr what: [u16], args: u64, dir: u64, how: i32) -> u64 = "ShellExecuteW"
+    fn make_folder(@ptr path: [u16], sec: u64) -> i32 = "CreateDirectoryW"
+    fn remove_folder(@ptr path: [u16]) -> i32 = "RemoveDirectoryW"
+    fn copy_file(@ptr from: [u16], @ptr to: [u16], keep: i32) -> i32 = "CopyFileW"
+    fn move_file(@ptr from: [u16], @ptr to: [u16], how: u32) -> i32 = "MoveFileExW"
+    fn remove_file(@ptr path: [u16]) -> i32 = "DeleteFileW"
+
+    fn reg_text(root: u64, @ptr key: [u16], @ptr name: [u16], flags: u32, kind: u64, @ptr mut v: [u16], mut bytes: u32) -> i32 = "RegGetValueW"
+    fn reg_number(root: u64, @ptr key: [u16], @ptr name: [u16], flags: u32, kind: u64, mut v: u32, mut bytes: u32) -> i32 = "RegGetValueW"
+    fn reg_set_text(root: u64, @ptr key: [u16], @ptr name: [u16], kind: u32, @ptr v: [u16], bytes: u32) -> i32 = "RegSetKeyValueW"
+    fn reg_set_number(root: u64, @ptr key: [u16], @ptr name: [u16], kind: u32, @ptr v: [u32], bytes: u32) -> i32 = "RegSetKeyValueW"
+    fn reg_forget(root: u64, @ptr key: [u16], @ptr name: [u16]) -> i32 = "RegDeleteKeyValueW"
+    fn reg_forget_all(root: u64, @ptr key: [u16]) -> i32 = "RegDeleteTreeW"
+
+    fn com_start(none: u64, how: u32) -> i32 = "CoInitializeEx"
+    fn com_make(@ptr class: [u64], outer: u64, where: u32, @ptr face: [u64], mut out: u64) -> i32 = "CoCreateInstance"
+    fn com_free(at: u64) = "CoTaskMemFree"
+    fn read_words(@ptr mut to: [u64], from: u64, bytes: u64) = "RtlMoveMemory"
+}
+
+/// Methods of Windows objects. `f` is the address of the method, read from the object's table.
+@target(os: "windows")
+extern service Com {
+    @indirect fn plain(f: u64, me: u64) -> i32;
+    @indirect fn number(f: u64, me: u64, n: u64) -> i32;
+    @indirect fn text(f: u64, me: u64, @ptr s: [u16]) -> i32;
+    @indirect fn text_number(f: u64, me: u64, @ptr s: [u16], n: i32) -> i32;
+    @indirect fn get(f: u64, me: u64, mut out: u64) -> i32;
+    @indirect fn number_get(f: u64, me: u64, n: u32, mut out: u64) -> i32;
+    @indirect fn other_face(f: u64, me: u64, @ptr face: [u64], mut out: u64) -> i32;
+    @indirect fn mode(f: u64, n: i32) -> i32;
+}
+
+/// Method `n` of the object at `me`.
+fn method(me: u64, n: u64) -> u64 needs { Shell } {
+    let at: [u64; 1] = [0]
+    Shell.read_words(mut at, me, 8)
+    let table = at[0]
+    Shell.read_words(mut at, table + n * 8, 8)
+    at[0]
+}
+
+fn drop_object(me: u64) needs { Shell, Com } { if me != 0 { let _ = Com.plain(method(me, 2), me) } }
+
+/// Text that Windows allocated, which is freed here.
+fn take_text(at: u64) -> str needs { Win, Shell } {
+    if at == 0 { return "" }
+    let n = Win.text_len(at).to_u64()
+    let v = zeros(n + 1)
+    Win.read_text(mut v, at, n * 2)
+    Shell.com_free(at)
+    from_wide(v)
+}
+
+/// Asks for a folder with the window every program uses for it. Empty if they cancelled.
+fn ask_folder(owner: u64, title: str) -> str needs { Win, Shell, Com } {
+    let _ = Shell.com_start(0, 2)
+    let d = 0u64
+    // FileOpenDialog and IFileOpenDialog.
+    if Shell.com_make([0x4dde_e88a_dc1c_5a9cu64, 0xf7ae_202a_f860_a1a5], 0, 1, [0x4768_d4ad_d57c_7288u64, 0x60d9_3295_969d_02be], mut d) < 0 { return "" }
+    // Folders only, and only ones with a path.
+    let _ = Com.number(method(d, 9), d, 0x860)
+    let _ = Com.text(method(d, 17), d, wide(title))
+    let picked = ""
+    if Com.number(method(d, 3), d, owner) == 0 {
+        let item = 0u64
+        if Com.get(method(d, 20), d, mut item) == 0 {
+            let at = 0u64
+            if Com.number_get(method(item, 5), item, 0x80058000, mut at) == 0 { picked = take_text(at) }
+            drop_object(item)
+        }
+    }
+    drop_object(d)
+    picked
+}
+
+/// Writes a shortcut file that opens `app`.
+fn write_shortcut(path: str, app: str, folder: str) -> bool needs { Win, Shell, Com } {
+    let _ = Shell.com_start(0, 2)
+    let s = 0u64
+    // ShellLink and IShellLinkW.
+    if Shell.com_make([0x0002_1401u64, 0x4600_0000_0000_00c0], 0, 1, [0x0002_14f9u64, 0x4600_0000_0000_00c0], mut s) < 0 { return false }
+    let _ = Com.text(method(s, 20), s, wide(app))
+    let _ = Com.text(method(s, 9), s, wide(folder))
+    let _ = Com.text(method(s, 7), s, wide("Snipping tool"))
+    let _ = Com.text_number(method(s, 17), s, wide(app), 0)
+    let f = 0u64
+    let ok = false
+    // IPersistFile.
+    if Com.other_face(method(s, 0), s, [0x0000_010bu64, 0x4600_0000_0000_00c0], mut f) == 0 {
+        ok = Com.text_number(method(f, 6), f, wide(path), 1) == 0
+        drop_object(f)
+    }
+    drop_object(s)
+    ok
+}
+
+/// Menus follow the dark mode of Windows. The function has a number instead of a name; without it
+/// the menu is light.
+fn dark_menus() needs { Win, Shell, Com } {
+    let f = Shell.proc_number(Shell.load_library(wide("uxtheme.dll")), 135)
+    if f != 0 { let _ = Com.mode(f, 1) }
+}
+
+const HKCU: u64 = 0xffff_ffff_8000_0001
+const KEY: str = "Software\\Drawblood"
+const RUN_KEY: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+const APP_KEY: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Drawblood"
+
+fn reg_text(key: str, name: str) -> Option<str> needs { Shell } {
+    let v = zeros(1024)
+    let bytes = 2048u32
+    if Shell.reg_text(HKCU, wide(key), wide(name), 2, 0, mut v, mut bytes) == 0 { .Some(from_wide(v)) } else { .None }
+}
+
+fn reg_number(key: str, name: str) -> Option<u32> needs { Shell } {
+    let v = 0u32
+    let bytes = 4u32
+    if Shell.reg_number(HKCU, wide(key), wide(name), 0x10, 0, mut v, mut bytes) == 0 { .Some(v) } else { .None }
+}
+
+fn reg_put(key: str, name: str, v: str) needs { Shell } {
+    let w = wide(v)
+    let _ = Shell.reg_set_text(HKCU, wide(key), wide(name), 1, w, (w.len() * 2).to_u32())
+}
+
+fn reg_put_number(key: str, name: str, v: u32) needs { Shell } { let _ = Shell.reg_set_number(HKCU, wide(key), wide(name), 4, [v], 4) }
+
+/// The options kept from last time.
+fn remembered() -> Options needs { Shell } {
+    let o = Options {}
+    if reg_text(KEY, "Shortcut") is .Some(s) { if parse_hotkey(s) is .Some(k) { o.hotkey = k; o.hotkey_name = s } }
+    o.folder = reg_text(KEY, "Folder") ?? ""
+    o.saving = (reg_number(KEY, "Save") ?? 0) != 0 && !o.folder.is_empty()
+    if reg_text(KEY, "FileName") is .Some(n) { o.name = n }
+    o.loupe = (reg_number(KEY, "Magnifier") ?? 1) != 0
+    o.dim = (reg_number(KEY, "Darken") ?? 0) != 0
+    o.pointer = (reg_number(KEY, "Pointer") ?? 0) != 0
+    o
+}
+
+fn remember(o: Options) needs { Shell } {
+    reg_put(KEY, "Shortcut", o.hotkey_name)
+    reg_put(KEY, "Folder", o.folder)
+    reg_put(KEY, "FileName", o.name)
+    reg_put_number(KEY, "Save", if o.saving { 1 } else { 0 })
+    reg_put_number(KEY, "Magnifier", if o.loupe { 1 } else { 0 })
+    reg_put_number(KEY, "Darken", if o.dim { 1 } else { 0 })
+    reg_put_number(KEY, "Pointer", if o.pointer { 1 } else { 0 })
+}
+
+fn opens_with_windows() -> bool needs { Shell } { reg_text(RUN_KEY, "Drawblood") is .Some(_) }
+
+fn open_with_windows(on: bool, app: str) needs { Shell } {
+    if on { reg_put(RUN_KEY, "Drawblood", "\"$app\" --detached") } else { let _ = Shell.reg_forget(HKCU, wide(RUN_KEY), wide("Drawblood")) }
+}
+
+/// A folder Windows knows by number.
+fn known_folder(which: i32) -> str needs { Shell } {
+    let v = zeros(1024)
+    if Shell.folder(0, which, 0, 0, mut v) == 0 { from_wide(v) } else { "" }
+}
+
+fn home_folder() -> str needs { Shell } { "${known_folder(0x1c)}\\Programs\\Drawblood" }
+fn home_program() -> str needs { Shell } { "${home_folder()}\\drawblood.exe" }
+fn start_shortcut() -> str needs { Shell } { "${known_folder(2)}\\Drawblood.lnk" }
+
+/// Asks the Drawblood that is waiting to end, and waits until it has.
+fn end_running() needs { Win } {
+    for _ in 0..60 {
+        let h = Win.find_window(wide(HOME), .None)
+        if h == 0 { return }
+        let _ = Win.post(h, 0x8001, 0, 0)
+        Win.sleep(50)
+    }
+}
+
+/// Moves a program out of the way. Windows won't delete one that is still closing, but it can be
+/// renamed; what is left goes with the other temporary files.
+fn set_aside(path: str) needs { Win, Shell } {
+    if Shell.remove_file(wide(path)) != 0 { return }
+    let to = "${known_folder(0x1c)}\\Temp\\drawblood-old-${Win.ticks()}.exe"
+    let _ = Shell.move_file(wide(path), wide(to), 1)
+}
+
+/// Copies this program to the user's programs, and tells Windows about it. Returns what went
+/// wrong, or nothing.
+fn install(pt: bool) -> str needs { Win, Shell, Com, std.sys.Fs } {
+    let me = my_path()
+    let to = home_program()
+    end_running()
+    let _ = Shell.make_folder(wide("${known_folder(0x1c)}\\Programs"), 0)
+    let _ = Shell.make_folder(wide(home_folder()), 0)
+    if std.text.lower(me) != std.text.lower(to) {
+        set_aside(to)
+        if Shell.copy_file(wide(me), wide(to), 0) == 0 {
+            return say_in(pt, "Windows didn't let me copy the program.", "O Windows não deixou copiar o programa.")
+        }
+    }
+    // Releases before 0.2 were started by a shortcut in this folder.
+    let _ = Shell.remove_file(wide("${known_folder(7)}\\Drawblood.lnk"))
+    let _ = write_shortcut(start_shortcut(), to, home_folder())
+    let fresh = reg_text(APP_KEY, "DisplayName") is .None
+    if fresh || opens_with_windows() { open_with_windows(true, to) }
+    reg_put(APP_KEY, "DisplayName", "Drawblood")
+    reg_put(APP_KEY, "DisplayVersion", VERSION)
+    reg_put(APP_KEY, "DisplayIcon", to)
+    reg_put(APP_KEY, "Publisher", "Drawblood")
+    reg_put(APP_KEY, "InstallLocation", home_folder())
+    reg_put(APP_KEY, "UninstallString", "\"$to\" uninstall")
+    reg_put(APP_KEY, "URLInfoAbout", "https://github.com/mateussfernandess/drawblood")
+    reg_put_number(APP_KEY, "NoModify", 1)
+    reg_put_number(APP_KEY, "NoRepair", 1)
+    reg_put_number(APP_KEY, "EstimatedSize", 900)
+    ""
+}
+
+/// Undoes `install` and forgets the settings. Snips that were saved stay.
+fn uninstall() needs { Win, Shell } {
+    end_running()
+    open_with_windows(false, "")
+    let _ = Shell.remove_file(wide(start_shortcut()))
+    let _ = Shell.reg_forget_all(HKCU, wide(APP_KEY))
+    let _ = Shell.reg_forget_all(HKCU, wide(KEY))
+    let _ = Shell.remove_file(wide("${home_folder()}\\LICENSE"))
+    set_aside(home_program())
+    let _ = Shell.remove_folder(wide(home_folder()))
+}

@@ -1,0 +1,121 @@
+/// The resources: icons, their directory, and the version Windows shows in Properties.
+namespace dress
+
+pub struct Item { kind: u64, id: u64, data: Vec<u8> }
+
+const SIZES: [i64; 9] = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+
+/// One icon as Windows wants it: a PNG when it's large, else a bitmap from the bottom row up
+/// followed by an unused one-bit mask.
+fn picture(n: i64) -> Vec<u8> fails { image.Error } {
+    let px = drawblood.icon(n)
+    let b = Vec.new<u8>()
+    if n >= 128 {
+        for c in px {
+            b.push(((c >> 16) & 255).to_u8())
+            b.push(((c >> 8) & 255).to_u8())
+            b.push((c & 255).to_u8())
+            b.push((c >> 24).to_u8())
+        }
+        return image.png_encode(image.Image { w: n.to_u32(), h: n.to_u32(), pixels: b })?
+    }
+    let side = n.to_u64()
+    put32(mut b, 40)
+    put32(mut b, side)
+    put32(mut b, side * 2)
+    put16(mut b, 1)
+    put16(mut b, 32)
+    for _ in 0..6 { put32(mut b, 0) }
+    for y in 0..side { for x in 0..side { put32(mut b, px[(side - 1 - y) * side + x].to_u64()) } }
+    for _ in 0..up(side, 32) / 8 * side { b.push(0) }
+    b
+}
+
+/// A node of the version tree: its length, the length of its value, its kind, its name, its value.
+fn node(name: str, words: u64, text: bool, value: Vec<u8>, inside: Vec<Vec<u8>>) -> Vec<u8> {
+    let b = Vec.new<u8>()
+    put16(mut b, 0)
+    put16(mut b, words)
+    put16(mut b, if text { 1 } else { 0 })
+    put_wide(mut b, name)
+    pad(mut b, 4)
+    put_all(mut b, value)
+    for i in inside { pad(mut b, 4); put_all(mut b, i) }
+    let n = b.len()
+    set16(mut b, 0, n)
+    b
+}
+
+fn note(name: str, value: str) -> Vec<u8> {
+    let v = Vec.new<u8>()
+    put_wide(mut v, value)
+    node(name, v.len() / 2, true, v, Vec.new<Vec<u8>>())
+}
+
+fn version(v: str) -> Vec<u8> {
+    let n = Vec.new<u64>()
+    for part in v.split(".") { n.push(std.num.parse_u64(part) ?? 0) }
+    while n.len() < 4 { n.push(0) }
+    let fixed = Vec.new<u8>()
+    let hi = (n[0] << 16) | n[1]
+    let lo = (n[2] << 16) | n[3]
+    for x in [0xfeef04bdu64, 0x10000, hi, lo, hi, lo, 0x3f, 0, 0x40004, 1, 0, 0, 0] { put32(mut fixed, x) }
+    let notes: Vec<Vec<u8>> = [
+        note("CompanyName", "Drawblood"), note("FileDescription", "Drawblood"), note("FileVersion", v),
+        note("InternalName", "drawblood"), note("LegalCopyright", "MIT License"),
+        note("OriginalFilename", "drawblood.exe"), note("ProductName", "Drawblood"), note("ProductVersion", v),
+    ]
+    let none = Vec.new<u8>()
+    let table = node("040904B0", 0, true, none, notes)
+    let lang = Vec.new<u8>()
+    put16(mut lang, 0x409)
+    put16(mut lang, 1200)
+    let trans = node("Translation", 4, false, lang, Vec.new<Vec<u8>>())
+    node("VS_VERSION_INFO", 52, false, fixed, [node("StringFileInfo", 0, true, none, [table]), node("VarFileInfo", 0, true, none, [trans])])
+}
+
+pub fn icon_file() -> Vec<u8> fails { image.Error } {
+    let head = Vec.new<u8>()
+    let body = Vec.new<u8>()
+    put16(mut head, 0)
+    put16(mut head, 1)
+    put16(mut head, SIZES.len)
+    for n in SIZES {
+        let p = picture(n)?
+        head.push((n & 255).to_u8())
+        head.push((n & 255).to_u8())
+        put16(mut head, 0)
+        put16(mut head, 1)
+        put16(mut head, 32)
+        put32(mut head, p.len())
+        put32(mut head, 6 + SIZES.len * 16 + body.len())
+        put_all(mut body, p)
+    }
+    put_all(mut head, body)
+    head
+}
+
+pub fn art(v: str, manifest: Vec<u8>) -> Vec<Item> fails { image.Error } {
+    let out = Vec.new<Item>()
+    let group = Vec.new<u8>()
+    put16(mut group, 0)
+    put16(mut group, 1)
+    put16(mut group, SIZES.len)
+    let id = 1u64
+    for n in SIZES {
+        let data = picture(n)?
+        group.push((n & 255).to_u8())
+        group.push((n & 255).to_u8())
+        put16(mut group, 0)
+        put16(mut group, 1)
+        put16(mut group, 32)
+        put32(mut group, data.len())
+        put16(mut group, id)
+        out.push(Item { kind: 3, id, data })
+        id += 1
+    }
+    out.push(Item { kind: 14, id: 1, data: group })
+    out.push(Item { kind: 16, id: 1, data: version(v) })
+    if !manifest.is_empty() { out.push(Item { kind: 24, id: 1, data: manifest.clone() }) }
+    out
+}

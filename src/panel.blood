@@ -1,0 +1,199 @@
+/// The settings window and the first window, as shapes, words and places to click. No Windows
+/// calls here: `app.blood` puts them on the screen.
+namespace drawblood
+
+@derive(Copy, Show, Eq)
+pub enum Act { Keys, Save, Folder, Loupe, Dim, Pointer, Boot, Snip, Install, Once }
+
+const PANEL_W: i64 = 440
+const GREY: u32 = 0xa6a6a6
+const LINE: u32 = 0x242424
+const CARD: u32 = 0x1c1c1c
+const CARD_LIT: u32 = 0x2a2a2a
+
+@derive(Copy)
+pub enum Side { Left, Right, Middle, Wrap, Path }
+
+/// Words to write inside `at`.
+pub struct Words { at: Rect, text: str, size: i64, bold: bool, color: u32, side: Side }
+
+/// Something to click.
+@derive(Copy)
+pub struct Spot { at: Rect, act: Act }
+
+/// What the window shows now.
+pub struct View {
+    welcome: bool = false,
+    /// Drawblood is already installed, so this is another version.
+    update: bool = false,
+    pt: bool = false,
+    dpi: i64 = 96,
+    /// Milliseconds since the window opened, for the drips.
+    age: i64 = DRIP_MS,
+    keys: str = "ctrl+alt+d",
+    /// Waiting for a new shortcut.
+    asking: bool = false,
+    /// What went wrong, or nothing.
+    trouble: str = "",
+    saving: bool = false,
+    folder: str = "",
+    loupe: bool = true,
+    dim: bool = false,
+    pointer: bool = false,
+    boot: bool = false,
+    /// Under the mouse.
+    hot: Option<Act> = .None,
+    /// Where Tab is.
+    focus: Option<Act> = .None,
+}
+
+pub struct Page { art: Shot, words: Vec<Words>, spots: Vec<Spot>, icon: Rect }
+
+pub fn panel_size(welcome: bool, dpi: i64) -> (i64, i64) { (PANEL_W * dpi / 96, (if welcome { 372i64 } else { 562 }) * dpi / 96) }
+
+fn Shot.dot(mut s: Shot, x: i64, y: i64, c: u32, part: u32) {
+    if x < 0 || y < 0 || x >= s.w || y >= s.h || part == 0 { return }
+    let i = (y * s.w + x).to_u64()
+    s.px[i] = if part >= 255 { c } else { mix(s.px[i], c, part) }
+}
+
+/// A box with round corners and smooth edges.
+fn Shot.round(mut s: Shot, r: Rect, radius: i64, c: u32) {
+    let k = std.num.min(radius, std.num.min(r.w(), r.h()) / 2)
+    for y in r.y0..r.y1 {
+        let ry = if y < r.y0 + k { r.y0 + k - y } else if y >= r.y1 - k { y - (r.y1 - k) + 1 } else { 0i64 }
+        for x in r.x0..r.x1 {
+            let rx = if x < r.x0 + k { r.x0 + k - x } else if x >= r.x1 - k { x - (r.x1 - k) + 1 } else { 0i64 }
+            if rx == 0 || ry == 0 { s.dot(x, y, c, 255); continue }
+            // 4 by 4 points of the pixel, in eighths.
+            let hit = 0u32
+            for sy in 0..4i64 {
+                for sx in 0..4i64 {
+                    let ex = rx * 8 - 7 + sx * 2
+                    let ey = ry * 8 - 7 + sy * 2
+                    if ex * ex + ey * ey <= k * k * 64 { hit += 1 }
+                }
+            }
+            s.dot(x, y, c, hit * 255 / 16)
+        }
+    }
+}
+
+/// Draws the whole window.
+pub fn page(v: View) -> Page {
+    let (w, h) = panel_size(v.welcome, v.dpi)
+    let px = Vec.with_capacity<u32>((w * h).to_u64())
+    for _ in 0..w * h { px.push(BLACK) }
+    let p = Page { art: Shot { w, h, px }, words: Vec.new<Words>(), spots: Vec.new<Spot>(), icon: v.box(24, 24, 48, 48) }
+    // The name, on a red edge that runs.
+    p.write(v.box(86, 20, 330, 30), "Drawblood", 21, true, WHITE, .Left)
+    let ready = if v.welcome { say_in(v.pt, "Snip the screen in one move.", "Print da tela em um gesto.") }
+        else if v.asking { say_in(v.pt, "Press the new shortcut. Esc keeps the old one.", "Aperte o novo atalho. Esc mantém o antigo.") }
+        else { say_in(v.pt, "Ready. Press ${hotkey_label(v.keys)} to snip.", "Pronto. Aperte ${hotkey_label(v.keys)} para capturar.") }
+    if v.trouble.is_empty() { p.write(v.box(86, 50, 336, 22), ready, 13, false, GREY, .Left) }
+    else { p.write(v.box(86, 50, 336, 22), v.trouble, 13, false, GLINT, .Left) }
+    p.edge(v)
+    if v.welcome { p.first(v) } else { p.rows(v) }
+    p
+}
+
+fn View.box(v: View, x: i64, y: i64, w: i64, h: i64) -> Rect {
+    Rect { x0: x * v.dpi / 96, y0: y * v.dpi / 96, x1: (x + w) * v.dpi / 96, y1: (y + h) * v.dpi / 96 }
+}
+
+fn Page.write(mut p: Page, at: Rect, text: str, size: i64, bold: bool, color: u32, side: Side) {
+    p.words.push(Words { at, text: text.clone(), size, bold, color, side })
+}
+
+fn Page.edge(mut p: Page, v: View) {
+    p.art.round(v.box(0, 96, PANEL_W, 3), 0, RED)
+    for i in 0..PANEL_W / DRIP_STEP {
+        if drip(i + 3, v.age) is .Some((c, half, len)) {
+            let x = c - 3 * DRIP_STEP + 4
+            let n = 3 + len / 2
+            p.art.round(v.box(x - half, 97, half * 2, n), half * v.dpi / 96, RED)
+        }
+    }
+}
+
+fn Page.button(mut p: Page, v: View, r: Rect, act: Act, text: str, strong: bool) {
+    let lit = v.hot is .Some(a) && a == act
+    if v.focus is .Some(f) { if f == act { p.art.round(r.grow(3 * v.dpi / 96), 9 * v.dpi / 96, WHITE); p.art.round(r.grow(1 * v.dpi / 96), 7 * v.dpi / 96, BLACK) } }
+    p.art.round(r, 6 * v.dpi / 96, if strong { if lit { 0xec2f4a } else { RED } } else if lit { CARD_LIT } else { CARD })
+    p.write(r, text, if strong { 14 } else { 13 }, strong, WHITE, .Middle)
+    p.spots.push(Spot { at: r, act })
+}
+
+fn Page.row(mut p: Page, v: View, y: i64, title: str, note: str, room: i64, path: bool) {
+    p.write(v.box(24, y + 8, room, 22), title, 14, false, WHITE, .Left)
+    p.write(v.box(24, y + 29, room, 18), note, 12, false, GREY, if path { .Path } else { .Left })
+    p.art.round(v.box(24, y + 55, PANEL_W - 48, 1), 0, LINE)
+}
+
+/// A row that switches something on or off. The whole row can be clicked.
+fn Page.toggle(mut p: Page, v: View, y: i64, act: Act, on: bool) {
+    let r = v.box(PANEL_W - 24 - 42, y + 17, 42, 22)
+    let round = 11 * v.dpi / 96
+    if v.focus is .Some(f) { if f == act { p.art.round(r.grow(3 * v.dpi / 96), round + 3 * v.dpi / 96, WHITE); p.art.round(r.grow(1 * v.dpi / 96), round, BLACK) } }
+    let lit = v.hot is .Some(a) && a == act
+    p.art.round(r, round, if on { if lit { 0xec2f4a } else { RED } } else if lit { 0x4a4a4a } else { 0x3a3a3a })
+    p.art.round(v.box(PANEL_W - 24 - 42 + (if on { 23 } else { 3 }), y + 20, 16, 16), round, WHITE)
+    p.spots.push(Spot { at: v.box(12, y, PANEL_W - 24, 55), act })
+}
+
+const TOP: i64 = 134
+
+fn Page.rows(mut p: Page, v: View) {
+    let y = TOP
+    let pt = v.pt
+    p.row(v, y, say_in(pt, "Shortcut", "Atalho"), say_in(pt, "Works in any program", "Funciona em qualquer programa"), 200, false)
+    p.button(v, v.box(PANEL_W - 24 - 164, y + 12, 164, 32), .Keys, if v.asking { say_in(pt, "Press the keys…", "Aperte as teclas…") } else { hotkey_label(v.keys) }, false)
+    y += 56
+    let where = if v.saving { v.folder } else { say_in(pt, "Off: only copy and paste", "Desligado: só copiar e colar") }
+    p.row(v, y, say_in(pt, "Also save as a file", "Salvar também em arquivo"), where, if v.saving { 236 } else { 320 }, v.saving)
+    p.toggle(v, y, .Save, v.saving)
+    if v.saving { p.button(v, v.box(PANEL_W - 24 - 42 - 14 - 76, y + 14, 76, 28), .Folder, say_in(pt, "Change", "Trocar"), false) }
+    y += 56
+    p.row(v, y, say_in(pt, "Magnifier", "Lupa"), say_in(pt, "Shows the exact pixel and its colour", "Mostra o ponto exato e a cor dele"), 320, false)
+    p.toggle(v, y, .Loupe, v.loupe)
+    y += 56
+    p.row(v, y, say_in(pt, "Darken the rest", "Escurecer o resto"), say_in(pt, "While you choose what to snip", "Enquanto você escolhe o pedaço"), 320, false)
+    p.toggle(v, y, .Dim, v.dim)
+    y += 56
+    p.row(v, y, say_in(pt, "Include the mouse pointer", "Incluir o ponteiro do mouse"), say_in(pt, "It becomes part of the picture", "Ele aparece na imagem"), 320, false)
+    p.toggle(v, y, .Pointer, v.pointer)
+    y += 56
+    p.row(v, y, say_in(pt, "Open with Windows", "Abrir com o Windows"), say_in(pt, "Waits next to the clock", "Fica esperando perto do relógio"), 320, false)
+    p.toggle(v, y, .Boot, v.boot)
+    p.button(v, v.box(24, y + 56 + 14, PANEL_W - 48, 40), .Snip, say_in(pt, "Snip now", "Capturar agora"), true)
+    p.write(v.box(24, y + 56 + 62, PANEL_W - 48, 18), "$VERSION · github.com/mateussfernandess/drawblood", 11, false, 0x7a7a7a, .Middle)
+}
+
+fn Page.first(mut p: Page, v: View) {
+    let pt = v.pt
+    let what = if v.update { say_in(pt, "Drawblood is already on this computer. Update it to version $VERSION? Your settings stay.", "O Drawblood já está neste computador. Atualizar para a versão $VERSION? Suas configurações ficam.") }
+        else { say_in(pt, "Installing puts Drawblood in the Start menu and opens it with Windows. It's only for you, and it needs no administrator.", "Instalar coloca o Drawblood no Menu Iniciar e o abre junto com o Windows. É só para o seu usuário e não pede administrador.") }
+    p.write(v.box(24, 142, PANEL_W - 48, 62), what, 14, false, WHITE, .Wrap)
+    p.write(v.box(24, 206, PANEL_W - 48, 40), say_in(pt, "To remove it: Windows Settings, Apps, Installed apps.", "Para remover: Configurações do Windows, Aplicativos, Aplicativos instalados."), 12, false, GREY, .Wrap)
+    p.button(v, v.box(24, 260, PANEL_W - 48, 40), .Install, if v.update { say_in(pt, "Update", "Atualizar") } else { say_in(pt, "Install", "Instalar") }, true)
+    p.button(v, v.box(24, 312, PANEL_W - 48, 36), .Once, say_in(pt, "Just use it now", "Só usar agora"), false)
+}
+
+/// What is under a point. A button that sits on a row wins over the row.
+pub fn hit(spots: Vec<Spot>, x: i64, y: i64) -> Option<Act> {
+    let found: Option<Act> = .None
+    let area = 0i64
+    for s in spots {
+        if s.at.has(x, y) && (found is .None || s.at.w() * s.at.h() < area) { found = .Some(s.act); area = s.at.w() * s.at.h() }
+    }
+    found
+}
+
+/// Where Tab goes from `now`.
+pub fn next_spot(spots: Vec<Spot>, now: Option<Act>, back: bool) -> Option<Act> {
+    let n = spots.len()
+    if n == 0 { return .None }
+    let at = if back { 0u64 } else { n - 1 }
+    if now is .Some(a) { for i in 0..n { if spots[i].act == a { at = i } } }
+    .Some(spots[if back { (at + n - 1) % n } else { (at + 1) % n }].act)
+}

@@ -1,26 +1,34 @@
 /// Drawblood: a snipping tool for Windows, in Blood.
 Package {
     name: "drawblood"
-    version: "0.1.0"
+    version: "0.2.0"
     src: "src"
     entry: "drawblood.main"
     ffi: Ffi {
         symbols: [
-            "GetModuleHandleW", "GetProcAddress", "GetLastError", "Sleep", "GetTickCount64", "GetLocalTime",
-            "GlobalAlloc", "GlobalFree", "GlobalLock", "GlobalUnlock", "RtlMoveMemory", "GetConsoleProcessList",
-            "FreeConsole", "GetStdHandle", "GetModuleFileNameW", "GetCommandLineW", "lstrlenW", "CreateProcessW",
-            "CloseHandle", "WriteFile", "RegisterClassW", "CreateWindowExW", "DestroyWindow", "ShowWindow",
-            "SetForegroundWindow", "SetWindowPos", "GetForegroundWindow", "FindWindowW", "GetMessageW", "PeekMessageW",
-            "DispatchMessageW", "PostMessageW", "SetTimer", "RegisterHotKey", "UnregisterHotKey", "ValidateRect",
-            "GetSystemMetrics", "GetCursorPos", "SetCursorPos", "GetCursorInfo", "GetIconInfo", "DrawIconEx",
-            "LoadCursorW", "GetKeyState", "GetTopWindow", "GetWindow", "IsWindowVisible", "IsIconic",
-            "GetWindowRect", "GetWindowLongW", "GetClassNameW", "MonitorFromPoint", "GetMonitorInfoW",
-            "SetLayeredWindowAttributes", "MessageBoxW", "OpenClipboard", "EmptyClipboard", "SetClipboardData",
-            "CloseClipboard", "GetDC", "ReleaseDC", "CreateCompatibleDC", "DeleteDC", "CreateCompatibleBitmap",
-            "SelectObject", "DeleteObject", "BitBlt", "GetDIBits", "SetDIBitsToDevice", "DwmGetWindowAttribute",
-            "DwmSetWindowAttribute", "GetDpiForMonitor",
+            "DefWindowProcW", "GetModuleHandleW", "GetProcAddress", "GetLastError", "Sleep", "GetTickCount64",
+            "GetLocalTime", "GlobalAlloc", "GlobalFree", "GlobalLock", "GlobalUnlock", "RtlMoveMemory",
+            "GetConsoleProcessList", "FreeConsole", "GetStdHandle", "GetModuleFileNameW", "GetCommandLineW",
+            "CreateProcessW", "CloseHandle", "lstrlenW", "WriteFile", "RegisterClassW", "CreateWindowExW", "DestroyWindow",
+            "ShowWindow", "SetWindowPos", "SetForegroundWindow", "GetForegroundWindow", "FindWindowW",
+            "GetMessageW", "PeekMessageW", "DispatchMessageW", "PostMessageW", "SetTimer", "RegisterHotKey",
+            "UnregisterHotKey", "ValidateRect", "GetSystemMetrics", "GetCursorPos", "SetCursorPos",
+            "GetCursorInfo", "GetIconInfo", "DrawIconEx", "LoadCursorW", "GetKeyState", "GetTopWindow",
+            "GetWindow", "IsWindowVisible", "IsIconic", "GetWindowRect", "GetWindowLongW", "GetClassNameW",
+            "MonitorFromPoint", "GetMonitorInfoW", "SetLayeredWindowAttributes", "MessageBoxW", "OpenClipboard",
+            "EmptyClipboard", "SetClipboardData", "CloseClipboard", "GetDC", "ReleaseDC", "CreateCompatibleDC",
+            "DeleteDC", "CreateCompatibleBitmap", "SelectObject", "DeleteObject", "BitBlt", "GetDIBits",
+            "SetDIBitsToDevice", "DwmGetWindowAttribute", "DwmSetWindowAttribute", "GetDpiForMonitor",
+            "LoadLibraryW", "AttachConsole", "CreateFileW", "GetUserDefaultUILanguage",
+            "RegisterWindowMessageW", "Shell_NotifyIconW", "LoadImageW", "DestroyIcon", "CreatePopupMenu",
+            "AppendMenuW", "SetMenuDefaultItem", "TrackPopupMenu", "DestroyMenu", "SendMessageW",
+            "TrackMouseEvent", "SetCapture", "ReleaseCapture", "GetDpiForWindow", "AdjustWindowRectExForDpi",
+            "CreateFontW", "SetTextColor", "SetBkMode", "DrawTextW", "SHGetFolderPathW", "ShellExecuteW",
+            "CreateDirectoryW", "RemoveDirectoryW", "CopyFileW", "MoveFileExW", "DeleteFileW", "RegGetValueW",
+            "RegSetKeyValueW", "RegDeleteKeyValueW", "RegDeleteTreeW", "CoInitializeEx", "CoCreateInstance",
+            "CoTaskMemFree", "drawblood_proc", "@indirect",
         ]
-        windows: Link { libs: ["user32", "gdi32", "dwmapi", "shcore"] }
+        windows: Link { libs: ["user32", "gdi32", "dwmapi", "shcore", "shell32", "advapi32", "ole32"] }
     }
     deps: [
         Dep { name: "image", source: .Blood }

@@ -1,17 +1,20 @@
 /// The command line, and the program that waits for the shortcut.
 namespace drawblood
 
-const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.2.0"
 const HOME: str = "DrawbloodHome"
 const HELP: str = r#"drawblood: a snipping tool for Windows, in Blood
 
 usage:
-  drawblood              wait for ctrl+alt+d in the background, and snip when it's pressed;
+  drawblood              wait next to the clock, and snip when ctrl+alt+d is pressed;
                          if it's already waiting, snip now
+  drawblood settings     the same, and open the settings
   drawblood snip         snip once and exit
   drawblood grab --rect X,Y,W,H
                          copy a part of the screen without asking
   drawblood stop         stop waiting
+  drawblood install      add it to the Start menu and open it with Windows
+  drawblood uninstall    undo that
 
 options:
   --hotkey KEYS     another shortcut, such as win+shift+x, f9 or printscreen
@@ -21,6 +24,7 @@ options:
   --pointer         include the mouse pointer
   --dim             darken what is outside the selection
   --no-loupe        hide the magnifier
+  --lang en|pt      language of the windows (default: the language of Windows)
 
 while snipping: drag to select, click for a window, F this monitor, A everything,
 arrows move by one pixel (with shift, by ten), Enter takes it, Esc or right click cancels.
@@ -36,19 +40,21 @@ fn parse_rect(s: str) -> Option<Rect> {
     .Some(Rect { x0: n[0], y0: n[1], x1: n[0] + n[2], y1: n[1] + n[3] })
 }
 
-pub fn parse_args(args: Vec<str>) -> Options fails { BadUsage } {
-    let o = Options {}
+/// What the command line asks for, over the settings in `start`.
+pub fn parse_args(args: Vec<str>, start: Options) -> Options fails { BadUsage } {
+    let o = start.clone()
     let i = 0u64
     while i < args.len() {
         let a = args[i].clone()
         i += 1
-        if a == "--hotkey" || a == "--save" || a == "--name" || a == "--rect" || a == "--delay" {
+        if a == "--hotkey" || a == "--save" || a == "--name" || a == "--rect" || a == "--delay" || a == "--lang" {
             if i >= args.len() { fail BadUsage { why: "$a needs a value" } }
             let v = args[i].clone()
             i += 1
             if a == "--hotkey" {
                 match parse_hotkey(v) { .Some(k) => { o.hotkey = k; o.hotkey_name = v }, .None => fail BadUsage { why: "can't use the shortcut $v: try something like ctrl+alt+d or f9" } }
-            } else if a == "--save" { o.save = v }
+            } else if a == "--save" { o.folder = v; o.saving = true }
+            else if a == "--lang" { if v != "en" && v != "pt" { fail BadUsage { why: "--lang needs en or pt" } }; o.lang = v }
             else if a == "--name" { o.name = v }
             else if a == "--rect" {
                 match parse_rect(v) { .Some(r) => { o.rect = .Some(r) }, .None => fail BadUsage { why: "--rect needs X,Y,W,H in pixels" } }
@@ -63,7 +69,7 @@ pub fn parse_args(args: Vec<str>) -> Options fails { BadUsage } {
         else if a == "--detached" { o.detached = true }
         else if a == "-h" || a == "--help" { o.verb = "help"; return o }
         else if a == "-V" || a == "--version" { o.verb = "version"; return o }
-        else if o.verb == "run" && (a == "snip" || a == "grab" || a == "stop") { o.verb = a }
+        else if o.verb == "run" && (a == "snip" || a == "grab" || a == "stop" || a == "settings" || a == "install" || a == "uninstall") { o.verb = a }
         else { fail BadUsage { why: "don't know what $a means" } }
     }
     if o.verb == "grab" && o.rect is .None { fail BadUsage { why: "grab needs --rect X,Y,W,H" } }
@@ -71,21 +77,27 @@ pub fn parse_args(args: Vec<str>) -> Options fails { BadUsage } {
     o
 }
 
-/// Prints `text`. A problem goes in a box when there is no terminal, or when the terminal is only
-/// there because someone double-clicked the program and is about to close.
-fn say(text: str, problem: bool) needs { Win } {
-    let out = Win.std_handle(if problem { 0xfffffff4 } else { 0xfffffff5 })
-    let none = out == 0 || out == 0xffff_ffff_ffff_ffffu64
-    if !none {
+/// The terminal this was started from, or zero. A program with windows has to ask for it.
+fn terminal(problem: bool) -> u64 needs { Win, Shell } {
+    let which = if problem { 0xfffffff4u32 } else { 0xfffffff5 }
+    let out = Win.std_handle(which)
+    if out != 0 && out != 0xffff_ffff_ffff_ffffu64 { return out }
+    if Shell.attach_console(0xffff_ffff) == 0 { return 0 }
+    let screen = Shell.open_file(wide("CONOUT$"), 0x4000_0000, 3, 0, 3, 0, 0)
+    if screen == 0xffff_ffff_ffff_ffffu64 { 0 } else { screen }
+}
+
+/// Prints `text`. A problem goes in a box when there is no terminal.
+fn say(text: str, problem: bool) needs { Win, Shell } {
+    let out = terminal(problem)
+    if out != 0 {
         let bytes: [u8] = text
         let wrote = 0u32
         let _ = Win.write_file(out, bytes, bytes.len.to_u32(), mut wrote, 0)
-    }
-    let ids: [u32; 2] = [0, 0]
-    if problem && (none || Win.console_users(mut ids, 2) == 1) { let _ = Win.message_box(0, wide(text), wide("Drawblood"), 0x30) }
+    } else if problem { let _ = Win.message_box(0, wide(text), wide("Drawblood"), 0x30) }
 }
 
-fn tell(r: Outcome) -> u8 needs { Win } {
+fn tell(r: Outcome) -> u8 needs { Win, Shell } {
     match r {
         .Taken { w, h, path } => { say(if path.is_empty() { "copied $w x $h\n" } else { "copied $w x $h, saved $path\n" }, false); 0 },
         .Cancelled => 3,
@@ -93,33 +105,73 @@ fn tell(r: Outcome) -> u8 needs { Win } {
     }
 }
 
-/// Waits for the shortcut until `drawblood stop`.
-fn wait(o: Options, home: u64) -> u8 needs { Win, std.sys.Fs } {
-    // 0x4000: holding the keys down counts once.
-    if Win.register_hotkey(home, 1, o.hotkey.mods | 0x4000, o.hotkey.key) == 0 {
+/// Starts a copy that waits without a terminal, after checking that the shortcut is free.
+fn hand_over(o: Options, home: u64) -> u8 needs { Win, Shell } {
+    if !listen(home, o.hotkey) {
         say("drawblood: another program already uses ${o.hotkey_name}. Pick another one with --hotkey.\n", true)
         return 1
     }
-    if !o.detached {
-        // The shortcut is free. Hand it to a copy that has no console window.
-        let _ = Win.unregister_hotkey(home, 1)
-        if !start_again("--detached") { say("drawblood: could not start in the background\n", true); return 1 }
-        say("drawblood is waiting for ${o.hotkey_name}. `drawblood stop` ends it.\n", false)
+    let _ = Win.unregister_hotkey(home, 1)
+    if !start_again("--detached") { say("drawblood: could not start in the background\n", true); return 1 }
+    say("drawblood is waiting for ${o.hotkey_name}. `drawblood stop` ends it.\n", false)
+    0
+}
+
+fn windows_main() -> u8 needs { Win, Shell, Com, std.sys.Fs, std.sys.Env } {
+    let args = std.os.args()
+    let o = try { parse_args(args, remembered())? } catch { BadUsage { why } => { say("drawblood: $why\nTry `drawblood --help`.\n", true); return 2 } }
+    if o.verb == "help" { say(HELP, false); return 0 }
+    if o.verb == "version" { say("drawblood $VERSION\n", false); return 0 }
+    // 0x16 is Portuguese, whatever the country.
+    let pt = if o.lang.is_empty() { Shell.language() & 0x3ff == 0x16 } else { o.lang == "pt" }
+    if o.verb == "uninstall" { uninstall(); say("drawblood was removed\n", false); return 0 }
+    if o.verb == "install" {
+        let wrong = install(pt)
+        if !wrong.is_empty() { say("drawblood: $wrong\n", true); return 1 }
+        let _ = start(home_program(), "--detached")
+        say("drawblood was installed\n", false)
         return 0
     }
-    let m = MSG {}
-    while Win.get_message(mut m, 0, 0, 0) > 0 {
-        if m.message == 0x8001 { break }
-        if m.message == WM_HOTKEY || m.message == 0x8002 {
-            // Started by hand: let that console window go away first.
-            if m.message == 0x8002 { Win.sleep(200) }
-            if snip(o, home) is .Failed { why } { say("drawblood: $why\n", true) }
-            continue
-        }
-        let _ = Win.dispatch(m)
+    let running = Win.find_window(wide(HOME), .None)
+    if o.verb == "stop" {
+        if running == 0 { say("drawblood isn't running\n", false); return 0 }
+        let _ = Win.post(running, M_STOP, 0, 0)
+        say("stopped\n", false)
+        return 0
     }
-    let _ = Win.unregister_hotkey(home, 1)
-    0
+    // 32515 is the crosshair, 32512 the arrow.
+    make_class(HOME, 32512, Shell.proc().raw())
+    make_class(PANEL, 32512, Shell.proc().raw())
+    make_class(VIEW, 32515, 0)
+    make_class(BLEED, 32512, 0)
+    let waits = o.verb == "run" || o.verb == "settings"
+    let from_terminal = !o.detached && waits && terminal(false) != 0
+    if args.is_empty() && !from_terminal && std.text.lower(my_path()) != std.text.lower(home_program()) {
+        // Opened by hand from wherever it was downloaded to.
+        let update = try { std.sys.Fs.exists(home_program())? } catch { _ => false }
+        if update || running == 0 && reg_text(KEY, "Shortcut") is .None {
+            match welcome(pt, update) {
+                .Some(.Install) => {
+                    let wrong = install(pt)
+                    if !wrong.is_empty() { say(wrong, true); return 1 }
+                    let _ = start(home_program(), "settings --detached")
+                    return 0
+                },
+                .Some(_) => { o.verb = "settings" },
+                .None => return 0,
+            }
+        }
+    }
+    if waits && running != 0 {
+        // Started with Windows while it was already there: nothing to do.
+        if o.verb == "settings" || !o.detached { let _ = Win.post(running, if o.verb == "run" { M_SNIP } else { M_SETTINGS }, 0, 0) }
+        return 0
+    }
+    let home = Win.create_window(0, wide(HOME), wide("Drawblood"), 0, 0, 0, 0, 0, 0, 0, Win.module(.None), 0)
+    if !waits { return tell(snip(o, home)) }
+    if from_terminal { return hand_over(o, home) }
+    remember(o)
+    live(o, home, pt, o.verb == "settings")
 }
 
 pub fn main() -> u8 {
@@ -135,26 +187,5 @@ pub fn main() -> u8 {
         }
         return 1
     }
-    provide { std.sys.Host, Win } {
-        let o = try { parse_args(std.os.args())? } catch { BadUsage { why } => { say("drawblood: $why\nTry `drawblood --help`.\n", true); return 2 } }
-        if o.verb == "help" { say(HELP, false); return 0 }
-        if o.verb == "version" { say("drawblood $VERSION\n", false); return 0 }
-        let running = Win.find_window(wide(HOME), .None)
-        if o.verb == "stop" {
-            if running == 0 { say("drawblood isn't running\n", false); return 0 }
-            let _ = Win.post(running, 0x8001, 0, 0)
-            say("stopped\n", false)
-            return 0
-        }
-        if o.verb == "run" && running != 0 {
-            let _ = Win.post(running, 0x8002, 0, 0)
-            return 0
-        }
-        // 32515 is the crosshair, 32512 the arrow.
-        make_class(HOME, 32512)
-        make_class(VIEW, 32515)
-        make_class(BLEED, 32512)
-        let home = Win.create_window(0, wide(HOME), wide("Drawblood"), 0, 0, 0, 0, 0, 0, 0, Win.module(.None), 0)
-        if o.verb == "run" { wait(o, home) } else { tell(snip(o, home)) }
-    }
+    provide { std.sys.Host, std.Unsafe } { provide { Win, Shell, Com } { windows_main() } }
 }

@@ -1,0 +1,15 @@
+/// Little-endian numbers in a file.
+namespace dress
+
+pub fn get16(b: [u8], at: u64) -> u64 { b[at].to_u64() | (b[at + 1].to_u64() << 8) }
+pub fn get32(b: [u8], at: u64) -> u64 { get16(b, at) | (get16(b, at + 2) << 16) }
+
+pub fn set16(mut b: Vec<u8>, at: u64, v: u64) { b[at] = (v & 255).to_u8(); b[at + 1] = ((v >> 8) & 255).to_u8() }
+pub fn set32(mut b: Vec<u8>, at: u64, v: u64) { set16(mut b, at, v & 0xffff); set16(mut b, at + 2, v >> 16) }
+
+pub fn put16(mut b: Vec<u8>, v: u64) { b.push((v & 255).to_u8()); b.push(((v >> 8) & 255).to_u8()) }
+pub fn put32(mut b: Vec<u8>, v: u64) { put16(mut b, v & 0xffff); put16(mut b, v >> 16) }
+pub fn put_all(mut b: Vec<u8>, more: [u8]) { for i in 0..more.len { b.push(more[i]) } }
+pub fn put_wide(mut b: Vec<u8>, s: str) { for c in std.utf16.utf8_to_utf16(s) { put16(mut b, c.to_u64()) }; put16(mut b, 0) }
+pub fn pad(mut b: Vec<u8>, to: u64) { while b.len() % to != 0 { b.push(0) } }
+pub fn up(n: u64, to: u64) -> u64 { (n + to - 1) / to * to }

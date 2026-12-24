@@ -1,4 +1,4 @@
-/// The Win32 calls Drawblood makes. There is no C in between.
+/// The Win32 calls that snipping makes. There is no C in between.
 namespace drawblood
 
 @repr(C) @derive(Copy)
@@ -31,6 +31,7 @@ struct SYSTEMTIME { year: u16 = 0, month: u16 = 0, weekday: u16 = 0, day: u16 = 
 
 @target(os: "windows")
 extern service Win {
+    fn def_proc(h: u64, m: u32, w: u64, l: i64) -> i64 = "DefWindowProcW"
     fn module(@ptr name: Option<[u16]>) -> u64 = "GetModuleHandleW"
     fn proc_address(module: u64, @ptr name: [u8]) -> u64 = "GetProcAddress"
     fn last_error() -> u32 = "GetLastError"
@@ -116,6 +117,19 @@ fn wide(s: str) -> Vec<u16> {
     let v = std.utf16.utf8_to_utf16(s)
     v.push(0)
     v
+}
+
+fn zeros(n: u64) -> Vec<u16> {
+    let v = Vec.with_capacity<u16>(n)
+    for _ in 0..n { v.push(0) }
+    v
+}
+
+/// The text in `v` up to its first zero.
+fn from_wide(v: Vec<u16>) -> str {
+    let n = 0u64
+    while n < v.len() && v[n] != 0 { n += 1 }
+    std.utf16.utf16_to_utf8_lossy(v[0..n])
 }
 
 /// The whole desktop, all monitors, in Windows coordinates. It can start below zero.
@@ -249,22 +263,40 @@ fn windows() -> Vec<Rect> needs { Win } {
     out
 }
 
-/// Makes a window class whose procedure is Windows' own `DefWindowProcW`. Everything Drawblood
-/// needs arrives in the message queue, so Windows never has to call back into Blood.
-fn make_class(name: str, cursor: u64) needs { Win } {
+/// Makes a window class. `proc` is zero for Windows' own `DefWindowProcW`: everything the overlay
+/// needs arrives in the message queue, so Windows never has to call back into Blood for it.
+fn make_class(name: str, cursor: u64, proc: u64) needs { Win } {
     let text = wide(name)
     let mem = Win.alloc(0, text.len() * 2)
     Win.copy_text(mem, text, text.len() * 2)
-    let def = Win.proc_address(Win.module(.Some(wide("user32.dll"))), "DefWindowProcW\0")
+    let def = if proc != 0 { proc } else { Win.proc_address(Win.module(.Some(wide("user32.dll"))), "DefWindowProcW\0") }
     let _ = Win.register_class(WNDCLASSW { proc: def, instance: Win.module(.None), cursor: Win.load_cursor(0, cursor), name: mem })
+}
+
+/// The full path of this program.
+fn my_path() -> str needs { Win } {
+    let app = zeros(1024)
+    let n = Win.my_path(0, mut app, 1024)
+    if n >= 1024 { "" } else { from_wide(app) }
+}
+
+/// Starts `app` with `line` as its arguments, without a console window.
+fn start(app: str, args: str) -> bool needs { Win } {
+    let line = wide("\"$app\" $args")
+    // A STARTUPINFOW is 104 bytes and starts with its size.
+    let startup: [u64; 13] = [104, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let info: [u64; 3] = [0, 0, 0]
+    // DETACHED_PROCESS
+    if Win.create_process(wide(app), mut line, 0, 0, 0, 8, 0, 0, startup, mut info) == 0 { return false }
+    let _ = Win.close_handle(info[0])
+    let _ = Win.close_handle(info[1])
+    true
 }
 
 /// Starts this program again with the same arguments and `more`, without a console window.
 fn start_again(more: str) -> bool needs { Win } {
-    let app = Vec.new<u16>()
-    for _ in 0..1024 { app.push(0) }
-    let n = Win.my_path(0, mut app, 1024)
-    if n == 0 || n >= 1024 { return false }
+    let app = my_path()
+    if app.is_empty() { return false }
     let at = Win.command_line()
     let len = Win.text_len(at).to_u64()
     let line = Vec.with_capacity<u16>(len + 32)
@@ -275,7 +307,7 @@ fn start_again(more: str) -> bool needs { Win } {
     let startup: [u64; 13] = [104, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     let info: [u64; 3] = [0, 0, 0]
     // DETACHED_PROCESS
-    if Win.create_process(app, mut line, 0, 0, 0, 8, 0, 0, startup, mut info) == 0 { return false }
+    if Win.create_process(wide(app), mut line, 0, 0, 0, 8, 0, 0, startup, mut info) == 0 { return false }
     let _ = Win.close_handle(info[0])
     let _ = Win.close_handle(info[1])
     true

@@ -1,0 +1,376 @@
+/// The program that waits next to the clock: its icon, its menu and its settings window.
+namespace drawblood
+
+const PANEL: str = "DrawbloodPanel"
+
+/// Messages of our own. The first two are also how another copy of Drawblood talks to this one.
+const M_STOP: u32 = 0x8001
+const M_SNIP: u32 = 0x8002
+const M_TRAY: u32 = 0x8003
+const M_SETTINGS: u32 = 0x8004
+const M_TRAY_LATER: u32 = 0x8005
+const M_ANNOUNCED: u32 = 0x8006
+const M_CLOSE: u32 = 0x8007
+const M_LOOK: u32 = 0x8009
+
+/// Windows calls this one directly for a few messages that never reach the queue. It puts them in
+/// the queue and returns, so all the work still happens in one place.
+@c_fn("drawblood_proc")
+fn window_proc(h: u64, m: u32, w: u64, l: i64) -> i64 needs { Win } {
+    if m == M_TRAY { let _ = Win.post(h, M_TRAY_LATER, w, l); return 0 }
+    // Close was asked for. Destroying the window waits until we are out of here.
+    if m == 0x10 { let _ = Win.post(h, M_CLOSE, 0, 0); return 0 }
+    // Paint, another scale, or the end of a move.
+    if m == WM_PAINT || m == 0x2e0 || m == 0x232 { let _ = Win.post(h, M_LOOK, 0, 0) }
+    // A registered message, such as the taskbar saying that it has just started.
+    if m >= 0xc000 && m <= 0xffff { let _ = Win.post(h, M_ANNOUNCED, m.to_u64(), 0) }
+    Win.def_proc(h, m, w, l)
+}
+
+/// The settings window or the first window, while it's open.
+struct Panel {
+    h: u64 = 0,
+    view: View = View {},
+    spots: Vec<Spot> = Vec.new<Spot>(),
+    born: u64 = 0,
+    /// Where the button went down.
+    down: Option<Act> = .None,
+}
+
+fn small_icon(n: i32) -> u64 needs { Win, Shell } { Shell.load_image(Win.module(.None), 1, 1, n, n, 0) }
+
+fn Panel.open(mut p: Panel, title: str) needs { Win, Shell } {
+    let (x, y) = mouse()
+    let style = 0x00ca0000u32
+    p.h = Win.create_window(0x40000, wide(PANEL), wide(title), style, x.to_i32(), y.to_i32(), 100, 100, 0, 0, Win.module(.None), 0)
+    if p.h == 0 { return }
+    let _ = Shell.send(p.h, 0x80, 0, small_icon(Win.metric(49)))
+    let _ = Shell.send(p.h, 0x80, 1, small_icon(Win.metric(11)))
+    // A dark title bar, black like the rest, with a red line around the window. Windows 10 knows
+    // only the first of these.
+    let _ = Win.set_window_attribute(p.h, 20, 1, 4)
+    let _ = Win.set_window_attribute(p.h, 35, BLACK, 4)
+    let _ = Win.set_window_attribute(p.h, 34, 0x3a1fdc, 4)
+    p.fit(true)
+    p.born = Win.ticks()
+    p.view.age = 0
+    p.show()
+    let _ = Win.show_window(p.h, 5)
+    let _ = Win.set_foreground(p.h)
+    p.show()
+    let _ = Win.set_timer(p.h, 1, 16, 0)
+}
+
+/// Gives the window the size its monitor's scale asks for, and puts it in the middle if `centre`.
+fn Panel.fit(mut p: Panel, centre: bool) needs { Win, Shell } {
+    p.view.dpi = std.num.max(Shell.window_dpi(p.h).to_i64(), 96)
+    let (w, h) = panel_size(p.view.welcome, p.view.dpi)
+    let r = RECT { right: w.to_i32(), bottom: h.to_i32() }
+    let _ = Shell.grow_for_frame(mut r, 0x00ca0000, 0, 0x40000, p.view.dpi.to_u32())
+    let fw = r.right - r.left
+    let fh = r.bottom - r.top
+    let (mx, my) = mouse()
+    let (m, _) = monitor(mx, my)
+    // 0x16: keep its place in the pile, don't activate, and don't move unless asked to.
+    let _ = Win.set_window_pos(p.h, 0, (m.x0 + (m.w() - fw.to_i64()) / 2).to_i32(), (m.y0 + (m.h() - fh.to_i64()) / 2).to_i32(), fw, fh, if centre { 0x14 } else { 0x16 })
+}
+
+/// Draws the window: the shapes are ours, the words are written by Windows.
+fn Panel.show(mut p: Panel) needs { Win, Shell } {
+    if p.h == 0 { return }
+    p.view.age = std.num.min((Win.ticks() - p.born).to_i64(), DRIP_MS)
+    let g = page(p.view)
+    let w = g.art.w.to_i32()
+    let h = g.art.h.to_i32()
+    let dc = Win.window_dc(p.h)
+    let mem = Win.memory_dc(dc)
+    let bmp = Win.bitmap(dc, w, h)
+    let old = Win.select(mem, bmp)
+    let _ = Win.put_pixels(mem, 0, 0, w.to_u32(), h.to_u32(), 0, 0, 0, h.to_u32(), g.art.px, BITMAPINFO { width: w, height: -h }, 0)
+    let icon = small_icon(g.icon.w().to_i32())
+    if icon != 0 {
+        let _ = Win.draw_icon(mem, g.icon.x0.to_i32(), g.icon.y0.to_i32(), icon, 0, 0, 0, 0, 3)
+        let _ = Shell.destroy_icon(icon)
+    }
+    let _ = Shell.background(mem, 1)
+    for t in g.words {
+        let f = Shell.font(-(t.size * p.view.dpi / 96).to_i32(), 0, 0, 0, if t.bold { 600 } else { 400 }, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI"))
+        let was = Win.select(mem, f)
+        let _ = Shell.text_color(mem, ((t.color & 255) << 16) | (t.color & 0xff00) | ((t.color >> 16) & 255))
+        let r = RECT { left: t.at.x0.to_i32(), top: t.at.y0.to_i32(), right: t.at.x1.to_i32(), bottom: t.at.y1.to_i32() }
+        // One line in the middle of its box and cut with dots, or several from the top.
+        let how = match t.side { .Left => 0x8824u32, .Right => 0x8826, .Middle => 0x8825, .Path => 0x4824, .Wrap => 0x810 }
+        let _ = Shell.draw_text(mem, wide(t.text), -1, mut r, how)
+        let _ = Win.select(mem, was)
+        let _ = Win.delete_object(f)
+    }
+    let _ = Win.blit(dc, 0, 0, w, h, mem, 0, 0, 0x00cc0020)
+    let _ = Win.select(mem, old)
+    let _ = Win.delete_object(bmp)
+    let _ = Win.delete_dc(mem)
+    let _ = Win.release_dc(p.h, dc)
+    p.spots = g.spots
+}
+
+fn Panel.close(mut p: Panel) needs { Win } {
+    if p.h != 0 { let _ = Win.destroy_window(p.h) }
+    p.h = 0
+    p.down = .None
+    p.view.asking = false
+    p.view.focus = .None
+    p.view.hot = .None
+}
+
+/// What a message means to the window: something was chosen, it should close, or neither.
+fn Panel.hear(mut p: Panel, m: MSG) -> Option<Act> needs { Win, Shell } {
+    let code = m.message
+    if code == M_LOOK {
+        if Shell.window_dpi(p.h).to_i64() != p.view.dpi { p.fit(false) }
+        p.show()
+    } else if code == 0x113 {
+        // The timer runs only while the drips do.
+        if p.view.age < DRIP_MS { p.show() } else { let _ = Win.set_timer(p.h, 1, 0x7fff_ffff, 0) }
+    } else if code == WM_MOUSEMOVE || code == 0x2a3 {
+        let now: Option<Act> = if code == 0x2a3 { .None } else { hit(p.spots, low16(m.lparam), low16(m.lparam >> 16)) }
+        let _ = Shell.track_mouse(mut TRACK { h: p.h })
+        if now != p.view.hot { p.view.hot = now; p.show() }
+    } else if code == 0x201 || code == 0x203 {
+        p.down = hit(p.spots, low16(m.lparam), low16(m.lparam >> 16))
+        let _ = Shell.capture(p.h)
+        if p.view.focus is .Some(_) { p.view.focus = .None; p.show() }
+    } else if code == 0x202 {
+        let _ = Shell.release()
+        let up = hit(p.spots, low16(m.lparam), low16(m.lparam >> 16))
+        let same = p.down
+        p.down = .None
+        if up == same { return up }
+    } else if code == WM_KEYDOWN {
+        let k = m.wparam
+        if k == 9 { p.view.focus = next_spot(p.spots, p.view.focus, Win.key_state(16) < 0); p.show() }
+        else if k == 40 { p.view.focus = next_spot(p.spots, p.view.focus, false); p.show() }
+        else if k == 38 { p.view.focus = next_spot(p.spots, p.view.focus, true); p.show() }
+        else if k == 27 { let _ = Win.post(p.h, M_CLOSE, 0, 0) }
+        else if k == 32 || k == 13 { return p.view.focus }
+    } else { let _ = Win.dispatch(m) }
+    .None
+}
+
+/// The first window. Returns what they chose, or `None` if they closed it.
+fn welcome(pt: bool, update: bool) -> Option<Act> needs { Win, Shell } {
+    let p = Panel {}
+    p.view.welcome = true
+    p.view.update = update
+    p.view.pt = pt
+    p.open("Drawblood")
+    if p.h == 0 { return .Some(.Once) }
+    let m = MSG {}
+    while Win.get_message(mut m, 0, 0, 0) > 0 {
+        if m.message == M_CLOSE { p.close(); return .None }
+        if m.hwnd != p.h { let _ = Win.dispatch(m); continue }
+        if p.hear(m) is .Some(a) { p.close(); return .Some(a) }
+    }
+    .None
+}
+
+/// Adds, changes or removes the icon next to the clock. With `news`, Windows shows it as a
+/// notification.
+fn tray(what: u32, home: u64, tip: str, news: str) needs { Win, Shell } {
+    // A NOTIFYICONDATAW is 976 bytes.
+    let d = Vec.with_capacity<u64>(122)
+    for _ in 0..122 { d.push(0) }
+    d[0] = 976
+    d[1] = home
+    // Its number, then what is filled in: message, icon, tip and tip shown as usual.
+    d[2] = 1 | ((if news.is_empty() { 0x87u64 } else { 0x97 }) << 32)
+    d[3] = M_TRAY.to_u64()
+    let icon = small_icon(Win.metric(49))
+    d[4] = if icon != 0 { icon } else { Shell.load_image(0, 32512, 1, 0, 0, 0x8000) }
+    put_text(mut d, 40, tip, 127)
+    put_text(mut d, 304, news, 255)
+    d[102] = 4
+    if !news.is_empty() { put_text(mut d, 820, "Drawblood", 63); d[118] = d[118] | (0x14u64 << 32) }
+    let _ = Shell.tray(what, d)
+    // Version 4 also says where the click was.
+    if what == 0 { let _ = Shell.tray(4, d) }
+    if icon != 0 { let _ = Shell.destroy_icon(icon) }
+}
+
+/// Writes text at byte `at` of a structure.
+fn put_text(mut d: Vec<u64>, at: u64, s: str, most: u64) {
+    let i = 0u64
+    for c in std.utf16.utf8_to_utf16(s) {
+        if i >= most { break }
+        let b = at + i * 2
+        d[b / 8] = d[b / 8] | (c.to_u64() << (b % 8 * 8))
+        i += 1
+    }
+}
+
+const PICK_SNIP: i32 = 1
+const PICK_LATER: i32 = 2
+const PICK_FOLDER: i32 = 3
+const PICK_SETTINGS: i32 = 4
+const PICK_QUIT: i32 = 5
+
+/// The menu of the icon. Returns what they picked, or zero.
+fn menu(home: u64, o: Options, pt: bool, x: i64, y: i64) -> i32 needs { Win, Shell } {
+    let m = Shell.new_menu()
+    let _ = Shell.add_item(m, 0, PICK_SNIP.to_u64(), .Some(wide("${say_in(pt, "Snip now", "Capturar agora")}\t${hotkey_label(o.hotkey_name)}")))
+    let _ = Shell.add_item(m, 0, PICK_LATER.to_u64(), .Some(wide(say_in(pt, "Snip in 3 seconds", "Capturar em 3 segundos"))))
+    if o.saving { let _ = Shell.add_item(m, 0, PICK_FOLDER.to_u64(), .Some(wide(say_in(pt, "Open the folder", "Abrir a pasta")))) }
+    let _ = Shell.add_item(m, 0x800, 0, .None)
+    let _ = Shell.add_item(m, 0, PICK_SETTINGS.to_u64(), .Some(wide(say_in(pt, "Settings…", "Configurações…"))))
+    let _ = Shell.add_item(m, 0, PICK_QUIT.to_u64(), .Some(wide(say_in(pt, "Quit", "Sair"))))
+    let _ = Shell.default_item(m, PICK_SNIP.to_u32(), 0)
+    // Without this the menu stays open when they click somewhere else.
+    let _ = Win.set_foreground(home)
+    let picked = Shell.track_menu(m, 0x102, x.to_i32(), y.to_i32(), 0, home, 0)
+    let _ = Shell.destroy_menu(m)
+    picked
+}
+
+/// What the settings window shows for `o`.
+fn View.follow(mut v: View, o: Options) needs { Shell } {
+    v.keys = o.hotkey_name.clone()
+    v.saving = o.saving
+    v.folder = o.folder.clone()
+    v.loupe = o.loupe
+    v.dim = o.dim
+    v.pointer = o.pointer
+    v.boot = opens_with_windows()
+}
+
+// 0x4000: holding the keys down counts once.
+fn listen(home: u64, k: Hotkey) -> bool needs { Win } { Win.register_hotkey(home, 1, k.mods | 0x4000, k.key) != 0 }
+
+fn taken_text(pt: bool, keys: str) -> str {
+    say_in(pt, "Another program uses ${hotkey_label(keys)}. Pick another.", "Outro programa usa ${hotkey_label(keys)}. Escolha outro.")
+}
+
+/// The modifiers that are down now.
+fn held() -> u32 needs { Win } {
+    let m = 0u32
+    if Win.key_state(18) < 0 { m |= 1 }
+    if Win.key_state(17) < 0 { m |= 2 }
+    if Win.key_state(16) < 0 { m |= 4 }
+    if Win.key_state(91) < 0 || Win.key_state(92) < 0 { m |= 8 }
+    m
+}
+
+/// Waits for the shortcut, the icon and the settings window until someone quits.
+fn live(first: Options, home: u64, pt: bool, open: bool) -> u8 needs { Win, Shell, Com, std.sys.Fs } {
+    let o = first
+    let p = Panel {}
+    p.view.pt = pt
+    dark_menus()
+    let taskbar = Shell.register_message(wide("TaskbarCreated"))
+    let tip = "Drawblood · ${hotkey_label(o.hotkey_name)}"
+    tray(0, home, tip, "")
+    let free = listen(home, o.hotkey)
+    if !free { p.view.trouble = taken_text(pt, o.hotkey_name) }
+    if open || !free { p.view.follow(o); p.open("Drawblood") }
+    let m = MSG {}
+    while Win.get_message(mut m, 0, 0, 0) > 0 {
+        let code = m.message
+        let snip_in: Option<u32> = .None
+        let act: Option<Act> = .None
+        let settings = false
+        if code == M_STOP || code == M_CLOSE && m.hwnd == home { break }
+        else if code == WM_HOTKEY { snip_in = .Some(0) }
+        else if code == M_SNIP { snip_in = .Some(200) }
+        else if code == M_SETTINGS { settings = true }
+        else if code == M_ANNOUNCED { if m.wparam == taskbar.to_u64() { tray(0, home, tip, "") } }
+        else if code == M_TRAY_LATER {
+            let what = m.lparam & 0xffff
+            // A click or Enter snips. The notification opens the settings.
+            if what == 0x400 || what == 0x401 { snip_in = .Some(200) }
+            else if what == 0x405 { settings = true }
+            else if what == 0x7b {
+                let picked = menu(home, o, pt, low16(m.wparam.to_i64()), low16((m.wparam >> 16).to_i64()))
+                if picked == PICK_SNIP { snip_in = .Some(200) }
+                else if picked == PICK_LATER { snip_in = .Some(3000) }
+                else if picked == PICK_FOLDER { let _ = Shell.open(0, wide("open"), wide(o.folder), 0, 0, 5) }
+                else if picked == PICK_SETTINGS { settings = true }
+                else if picked == PICK_QUIT { break }
+            }
+        }
+        else if p.h != 0 && m.hwnd == p.h {
+            if code == M_CLOSE {
+                if p.view.asking { let _ = listen(home, o.hotkey) }
+                p.close()
+                p.view.trouble = ""
+            } else if p.view.asking && (code == WM_KEYDOWN || code == 0x104 || (code == 0x101 || code == 0x105) && m.wparam == 0x2c) {
+                // Print Screen only tells when it goes up.
+                let key = m.wparam.to_u32()
+                let mods = held()
+                if key == 27 && mods == 0 {
+                    p.view.asking = false
+                    p.view.trouble = if listen(home, o.hotkey) { "" } else { taken_text(pt, o.hotkey_name) }
+                    p.show()
+                } else if key != 16 && key != 17 && key != 18 && key != 91 && key != 92 {
+                    match hotkey_name(mods, key) {
+                        .None => { p.view.trouble = say_in(pt, "Use Ctrl, Alt or Win with a letter, or an F key.", "Use Ctrl, Alt ou Win com uma letra, ou uma tecla F."); p.show() },
+                        .Some(name) => {
+                            let k = parse_hotkey(name) ?? o.hotkey
+                            if listen(home, k) {
+                                o.hotkey = k
+                                o.hotkey_name = name
+                                p.view.asking = false
+                                p.view.trouble = ""
+                                p.view.follow(o)
+                                remember(o)
+                                tip = "Drawblood · ${hotkey_label(o.hotkey_name)}"
+                                tray(1, home, tip, "")
+                            } else { p.view.trouble = taken_text(pt, name) }
+                            p.show()
+                        },
+                    }
+                }
+            } else { act = p.hear(m) }
+        }
+        else { let _ = Win.dispatch(m) }
+
+        if act is .Some(a) {
+            if p.view.asking && a != .Keys { p.view.asking = false; let _ = listen(home, o.hotkey) }
+            p.view.trouble = ""
+            match a {
+                .Keys => {
+                    // While they choose, the old shortcut has to reach this window like any key.
+                    if p.view.asking { p.view.asking = false; let _ = listen(home, o.hotkey) }
+                    else { let _ = Win.unregister_hotkey(home, 1); p.view.asking = true }
+                },
+                .Save => {
+                    if o.saving { o.saving = false } else {
+                        if o.folder.is_empty() { o.folder = ask_folder(p.h, say_in(pt, "Where to save the snips", "Onde salvar as capturas")) }
+                        o.saving = !o.folder.is_empty()
+                    }
+                },
+                .Folder => {
+                    let f = ask_folder(p.h, say_in(pt, "Where to save the snips", "Onde salvar as capturas"))
+                    if !f.is_empty() { o.folder = f }
+                },
+                .Loupe => { o.loupe = !o.loupe },
+                .Dim => { o.dim = !o.dim },
+                .Pointer => { o.pointer = !o.pointer },
+                .Boot => { open_with_windows(!opens_with_windows(), my_path()) },
+                .Snip => { p.close(); snip_in = .Some(250) },
+                _ => {},
+            }
+            remember(o)
+            p.view.follow(o)
+            p.show()
+        }
+        if settings {
+            if p.h == 0 { p.view.follow(o); p.open("Drawblood") } else { let _ = Win.show_window(p.h, 9); let _ = Win.set_foreground(p.h) }
+        }
+        if snip_in is .Some(ms) {
+            // Lets the menu or the window finish closing, so it isn't in the picture.
+            if ms > 0 { Win.sleep(ms) }
+            if snip(o, home) is .Failed { why } { tray(1, home, tip, say_in(pt, "Something went wrong: $why.", "Algo deu errado: $why.")) }
+        }
+    }
+    p.close()
+    tray(2, home, "", "")
+    let _ = Win.unregister_hotkey(home, 1)
+    0
+}

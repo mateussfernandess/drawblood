@@ -103,3 +103,63 @@ test "mouse positions left of the main monitor are negative" {
     assert low16(0xfffb) == -5
     assert low16(0x7fff_0000_1234i64) == 0x1234
 }
+
+test "every shortcut has one name, and the name leads back to it" {
+    assert (hotkey_name(3, 68) ?? "") == "ctrl+alt+d"
+    assert (hotkey_name(12, 88) ?? "") == "shift+win+x"
+    assert (hotkey_name(0, 0x2c) ?? "") == "printscreen"
+    assert (hotkey_name(0, 0x78) ?? "") == "f9"
+    // A bare letter would stop people from typing it.
+    assert hotkey_name(0, 68) is .None
+    assert hotkey_name(4, 68) is .None
+    assert hotkey_name(2, 9) is .None
+    for mods in 0..16u32 {
+        for key in 0..256u32 {
+            if hotkey_name(mods, key) is .Some(n) { assert parse_hotkey(n) == .Some(Hotkey { mods, key }) }
+        }
+    }
+    assert hotkey_label("ctrl+alt+d") == "Ctrl + Alt + D"
+    assert hotkey_label("win+printscreen") == "Win + Print Screen"
+}
+
+test "the command line goes over the settings" {
+    let kept = Options { dim: true, loupe: false, folder: "C:\\Snips" }
+    let o = try { parse_args(["--save", "D:\\Here"], kept)? } catch { _ => Options {} }
+    assert o.dim && !o.loupe && o.saving && o.folder == "D:\\Here"
+    let p = try { parse_args([], kept)? } catch { _ => Options {} }
+    assert p.dim && !p.saving && p.folder == "C:\\Snips"
+}
+
+test "everything in the settings can be clicked and reached with Tab, at any scale" {
+    for dpi in [96i64, 120, 144, 168, 192, 288] {
+        for pt in [false, true] {
+            let g = page(View { dpi, pt, saving: true, folder: "C:\\Snips" })
+            let all = g.art.bounds()
+            assert g.spots.len() == 8
+            for s in g.spots {
+                assert s.at.cut(all) == s.at
+                let on = if s.act == .Save { hit(g.spots, s.at.x1 - 20, s.at.y1 - 5) } else { hit(g.spots, (s.at.x0 + s.at.x1) / 2, (s.at.y0 + s.at.y1) / 2) }
+                assert on == .Some(s.act)
+            }
+            for w in g.words { assert w.at.cut(all) == w.at && !w.text.is_empty() }
+            let at: Option<Act> = .None
+            for s in g.spots { at = next_spot(g.spots, at, false); assert at == .Some(s.act) }
+            assert next_spot(g.spots, .Some(.Snip), false) == .Some(.Keys)
+            assert next_spot(g.spots, .Some(.Keys), true) == .Some(.Snip)
+        }
+        let f = page(View { dpi, welcome: true })
+        assert f.spots.len() == 2 && f.spots[0].act == .Install && f.spots[1].act == .Once
+        for s in f.spots { assert s.at.cut(f.art.bounds()) == s.at }
+    }
+    // Without a folder there is nothing to change.
+    assert page(View {}).spots.len() == 7
+}
+
+test "the icon is see-through around the drop and solid in it" {
+    for n in [16i64, 24, 32, 48, 256] {
+        let px = icon(n)
+        assert px.len() == (n * n).to_u64()
+        assert px[0] >> 24 == 0
+        assert px[(n * 6 / 10 * n + n * 6 / 10).to_u64()] == 0xff000000 | RED
+    }
+}

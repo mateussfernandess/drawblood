@@ -51,6 +51,12 @@ jobs:
       - run: blood test
       - run: blood build drawblood.main -o drawblood.exe
 
+      - name: Give it an icon, a name and no console
+        shell: pwsh
+        run: |
+          blood build dress.main -o dress.exe
+          .\dress.exe drawblood.exe
+
       - name: Use it on this desktop
         shell: powershell
         run: .\tests\windows.ps1 -Exe .\drawblood.exe -Out .\proof
@@ -58,6 +64,10 @@ jobs:
       - name: Use it on every monitor
         shell: powershell
         run: .\tests\monitors.ps1 -Exe .\drawblood.exe
+
+      - name: Use its windows, install it and remove it
+        shell: powershell
+        run: .\tests\app.ps1 -Exe .\drawblood.exe -Out .\proof
 
       - uses: actions/upload-artifact@v4
         if: always()

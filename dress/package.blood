@@ -1,0 +1,11 @@
+/// Puts the icon, the name and the version in drawblood.exe, and says it isn't a console program.
+Package {
+    name: "dress"
+    version: "0.1.0"
+    src: "src"
+    entry: "dress.main"
+    deps: [
+        Dep { name: "drawblood", source: .Path { path: ".." }, caps: [.Env, .Fs, .Stdio], allow_ffi: true }
+        Dep { name: "image", source: .Blood }
+    ]
+}

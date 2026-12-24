@@ -33,6 +33,28 @@ pub fn parse_hotkey(s: str) -> Option<Hotkey> {
     if key == 0 || (plain && mods & 11 == 0) { .None } else { .Some(Hotkey { mods, key }) }
 }
 
+/// The name of the shortcut made of a key and modifiers as Windows numbers them, or `None` for a
+/// key that can't be used alone or isn't known.
+pub fn hotkey_name(mods: u32, key: u32) -> Option<str> {
+    let last = if key >= 65 && key <= 90 {
+        let b = ""
+        b.push_byte((key + 32).to_u8())
+        b
+    } else if key >= 48 && key <= 57 { "${key - 48}" }
+    else if key >= 0x70 && key <= 0x87 { "f${key - 0x6f}" }
+    else if key == 0x2c { "printscreen" }
+    else if key == 0x13 { "pause" }
+    else if key == 0x2d { "insert" }
+    else { return .None }
+    let out = ""
+    if mods & 2 != 0 { out = "ctrl+" }
+    if mods & 1 != 0 { out = "${out}alt+" }
+    if mods & 4 != 0 { out = "${out}shift+" }
+    if mods & 8 != 0 { out = "${out}win+" }
+    let name = "$out$last"
+    if parse_hotkey(name) is .Some(_) { .Some(name) } else { .None }
+}
+
 @derive(Copy)
 pub struct Moment { year: u32, month: u32, day: u32, hour: u32, minute: u32, second: u32 }
 

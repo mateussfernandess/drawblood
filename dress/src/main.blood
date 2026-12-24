@@ -1,0 +1,149 @@
+/// `dress drawblood.exe` changes a program that `blood build` made:
+/// - it isn't a console program any more, so Windows opens no black window for it;
+/// - it gets an icon, a name and a version.
+/// `dress --icon OUT.ico` writes the icon alone.
+namespace dress
+
+@derive(Show)
+pub struct NotAProgram { why: str }
+
+/// Where Windows keeps things in the file.
+struct Layout { opt: u64, sections: u64, count: u64 }
+
+fn layout(b: [u8]) -> Layout fails { NotAProgram } {
+    if b.len < 1024 || b[0] != 77 || b[1] != 90 { fail NotAProgram { why: "this isn't a Windows program" } }
+    let pe = get32(b, 60)
+    if pe > 900 || get32(b, pe) != 0x4550 || get16(b, pe + 24) != 0x20b { fail NotAProgram { why: "this isn't a 64-bit Windows program" } }
+    Layout { opt: pe + 24, sections: pe + 24 + get16(b, pe + 20), count: get16(b, pe + 6) }
+}
+
+/// The offset in the file of an address in memory.
+fn place(b: [u8], l: Layout, addr: u64) -> Option<u64> {
+    for i in 0..l.count {
+        let s = l.sections + i * 40
+        let from = get32(b, s + 12)
+        if addr >= from && addr < from + get32(b, s + 16) { return .Some(addr - from + get32(b, s + 20)) }
+    }
+    .None
+}
+
+/// The manifest Blood already put in. It turns on sharp drawing on every monitor.
+fn manifest(b: [u8], l: Layout) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    let root = match place(b, l, get32(b, l.opt + 128)) { .Some(r) => r, .None => return out }
+    let at = root
+    let want = 24u64
+    for _ in 0..3 {
+        let n = get16(b, at + 12) + get16(b, at + 14)
+        let next = 0u64
+        for i in 0..n {
+            let e = at + 16 + i * 8
+            if next == 0 && (want == 0 || get32(b, e) == want) { next = get32(b, e + 4) & 0x7fff_ffff }
+        }
+        if next == 0 { return out }
+        at = root + next
+        want = 0
+    }
+    let from = match place(b, l, get32(b, at)) { .Some(r) => r, .None => return out }
+    put_all(mut out, b[from..from + get32(b, at + 4)])
+    out
+}
+
+/// The whole resource section, for the address `base`: directories by kind, by number and by
+/// language, then where each thing is, then the things.
+fn shelf(items: Vec<Item>, base: u64) -> Vec<u8> {
+    let kinds = Vec.new<u64>()
+    for i in items { if kinds.is_empty() || kinds[kinds.len() - 1] != i.kind { kinds.push(i.kind) } }
+    let b = Vec.new<u8>()
+    let ids = 16 + kinds.len() * 8
+    let langs = ids + kinds.len() * 16 + items.len() * 8
+    let entries = langs + items.len() * 24
+    for _ in 0..3 { put32(mut b, 0) }
+    put16(mut b, 0)
+    put16(mut b, kinds.len())
+    let at = ids
+    for k in kinds {
+        put32(mut b, k)
+        put32(mut b, at | 0x8000_0000)
+        at += 16
+        for i in items { if i.kind == k { at += 8 } }
+    }
+    let n = 0u64
+    for k in kinds {
+        let same = 0u64
+        for i in items { if i.kind == k { same += 1 } }
+        for _ in 0..3 { put32(mut b, 0) }
+        put16(mut b, 0)
+        put16(mut b, same)
+        for i in items { if i.kind == k { put32(mut b, i.id); put32(mut b, (langs + n * 24) | 0x8000_0000); n += 1 } }
+    }
+    for i in 0..items.len() {
+        for _ in 0..3 { put32(mut b, 0) }
+        put16(mut b, 0)
+        put16(mut b, 1)
+        put32(mut b, 0x409)
+        put32(mut b, entries + i * 16)
+    }
+    let data = up(entries + items.len() * 16, 16)
+    for i in items {
+        put32(mut b, base + data)
+        put32(mut b, i.data.len())
+        put32(mut b, 0)
+        put32(mut b, 0)
+        data = up(data + i.data.len(), 16)
+    }
+    for i in items { pad(mut b, 16); put_all(mut b, i.data) }
+    b
+}
+
+pub fn dress(b: Vec<u8>, version: str) -> Vec<u8> fails { NotAProgram, image.Error } {
+    let l = layout(b)?
+    let head = l.sections + l.count * 40
+    for i in 0..l.count { if b[l.sections + i * 40] == 46 && b[l.sections + i * 40 + 1] == 97 { fail NotAProgram { why: "it's dressed already" } } }
+    if head + 40 > get32(b, l.opt + 60) { fail NotAProgram { why: "there is no room for another section" } }
+    let align = get32(b, l.opt + 32)
+    let step = get32(b, l.opt + 36)
+    let last = l.sections + (l.count - 1) * 40
+    let base = up(get32(b, last + 12) + std.num.max(get32(b, last + 8), get32(b, last + 16)), align)
+    let s = shelf(art(version, manifest(b, l))?, base)
+    let out = b.clone()
+    pad(mut out, step)
+    let from = out.len()
+    let size = s.len()
+    put_all(mut out, s)
+    pad(mut out, step)
+    // The new section: ".art", read only.
+    out[head] = 46
+    out[head + 1] = 97
+    out[head + 2] = 114
+    out[head + 3] = 116
+    set32(mut out, head + 8, size)
+    set32(mut out, head + 12, base)
+    set32(mut out, head + 16, out.len() - from)
+    set32(mut out, head + 20, from)
+    set32(mut out, head + 36, 0x4000_0040)
+    set16(mut out, l.opt - 18, l.count + 1)
+    set32(mut out, l.opt + 56, up(base + size, align))
+    // Windows checks this number only for drivers. Zero means "not counted".
+    set32(mut out, l.opt + 64, 0)
+    // 2 is a program with windows, 3 a console program.
+    set16(mut out, l.opt + 68, 2)
+    set32(mut out, l.opt + 128, base)
+    set32(mut out, l.opt + 132, size)
+    out
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        try {
+            if a.len() == 2 && a[0] == "--icon" { std.sys.Fs.write(a[1], icon_file()?)?; return 0 }
+            if a.len() != 1 { std.sys.Stdio.eprintln("dress PROGRAM.exe | dress --icon OUT.ico"); return 2 }
+            std.sys.Fs.write(a[0], dress(std.sys.Fs.read(a[0])?, drawblood.VERSION)?)?
+            0
+        } catch {
+            NotAProgram { why } => { std.sys.Stdio.eprintln("dress: $why"); 1 },
+            _ => { std.sys.Stdio.eprintln("dress: could not read or write ${a[a.len() - 1]}"); 1 },
+        }
+    }
+}

@@ -122,7 +122,7 @@ try {
   Check "running it again snips" (WaitFor "DrawbloodView"); Start-Sleep -Milliseconds 100; [Hand]::Key(27); [void](WaitFor "DrawbloodView" $false)
   & $Exe stop | Write-Host
   Check "stop ends it" (WaitFor "DrawbloodHome" $false)
-  & $Exe --hotkey d; Check "a bare letter is refused" ($LASTEXITCODE -eq 2)
+  & $Exe --hotkey d | Write-Host; Check "a bare letter is refused" ($LASTEXITCODE -eq 2)
 } finally {
   & $Exe stop | Out-Null
   Stop-Process -Id $canvas.Id -ErrorAction SilentlyContinue

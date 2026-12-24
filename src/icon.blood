@@ -1,0 +1,76 @@
+/// The icon, drawn at any size. No Windows calls here.
+namespace drawblood
+
+const TILE: u32 = 0x141414
+const RIM: u32 = 0x3a3a3a
+
+/// Whether a point is inside the drop: a circle and the two straight sides that touch it.
+/// `r` is the radius, and the tip is `far` above the centre.
+fn in_drop(x: f32, y: f32, cx: f32, cy: f32, r: f32, far: f32) -> bool {
+    let dx = x - cx
+    let dy = y - cy
+    if dx * dx + dy * dy <= r * r { return true }
+    let along = dy + far
+    let touch = far - r * r / far
+    let slope = r / std.f32.sqrt(far * far - r * r)
+    along > 0.0 && along < touch && std.f32.abs(dx) < along * slope
+}
+
+fn in_tile(x: f32, y: f32, lo: f32, hi: f32, r: f32) -> bool {
+    if x < lo || y < lo || x > hi || y > hi { return false }
+    let nx = std.num.clamp(x, lo + r, hi - r)
+    let ny = std.num.clamp(y, lo + r, hi - r)
+    (x - nx) * (x - nx) + (y - ny) * (y - ny) <= r * r
+}
+
+/// The colour at a point of the unit square, or `None` where the icon is see-through.
+fn icon_at(x: f32, y: f32, small: bool) -> Option<u32> {
+    if small {
+        // On the taskbar only the drop fits, as large as it can be.
+        if !in_drop(x, y, 0.5, 0.62, 0.37, 0.61) { return .None }
+        return .Some(if x > 0.27 && x < 0.42 && y > 0.54 && y < 0.78 { GLINT } else { RED })
+    }
+    if in_drop(x, y, 0.5, 0.585, 0.175, 0.345) {
+        let gx = x - 0.435
+        let gy = y - 0.60
+        return .Some(if gx * gx * 2.2 + gy * gy < 0.0042 { GLINT } else { RED })
+    }
+    if !in_tile(x, y, 0.03, 0.97, 0.21) { return .None }
+    // The four corners of a selection.
+    let ax = std.f32.abs(x - 0.5)
+    let ay = std.f32.abs(y - 0.5)
+    if ax < 0.335 && ay < 0.335 && (ax > 0.28 || ay > 0.28) && ax > 0.15 && ay > 0.15 { return .Some(WHITE) }
+    if !in_tile(x, y, 0.045, 0.955, 0.195) { return .Some(RIM) }
+    .Some(TILE)
+}
+
+/// `n` by `n` pixels as 0xAARRGGBB, top row first.
+pub fn icon(n: i64) -> Vec<u32> {
+    let out = Vec.with_capacity<u32>((n * n).to_u64())
+    let steps = 6i64
+    let unit = 1.0 / (n * steps).to_f32()
+    for y in 0..n {
+        for x in 0..n {
+            let r = 0u32
+            let g = 0u32
+            let b = 0u32
+            let hit = 0u32
+            for sy in 0..steps {
+                for sx in 0..steps {
+                    let px = ((x * steps + sx).to_f32() + 0.5) * unit
+                    let py = ((y * steps + sy).to_f32() + 0.5) * unit
+                    if icon_at(px, py, n < 32) is .Some(c) {
+                        r += (c >> 16) & 255
+                        g += (c >> 8) & 255
+                        b += c & 255
+                        hit += 1
+                    }
+                }
+            }
+            if hit == 0 { out.push(0); continue }
+            let a = hit * 255 / (steps * steps).to_u32()
+            out.push((a << 24) | ((r / hit) << 16) | ((g / hit) << 8) | (b / hit))
+        }
+    }
+    out
+}
