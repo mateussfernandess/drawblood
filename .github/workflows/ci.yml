@@ -55,6 +55,11 @@ jobs:
         shell: powershell
         run: .\tests\windows.ps1 -Exe .\drawblood.exe -Out .\proof
 
+      - name: Use it on every monitor
+        continue-on-error: true
+        shell: powershell
+        run: .\tests\monitors.ps1 -Exe .\drawblood.exe
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

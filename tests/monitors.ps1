@@ -13,6 +13,12 @@ public static class Hand {
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string c, string t);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string Over(int x, int y) {
+    var s = new System.Text.StringBuilder(200);
+    GetClassNameW(WindowFromPoint(((long)y << 32) | (uint)x), s, 200); return s.ToString();
+  }
   public static bool There(string c) { return FindWindowW(c, null) != IntPtr.Zero; }
   public static void Down() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
   public static void Up() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
@@ -49,11 +55,14 @@ function Drag($name, $x0, $y0, $x1, $y1) {
   [void][Hand]::SetCursorPos($x0, $y0); Start-Sleep -Milliseconds 60; [Hand]::Down()
   foreach ($k in 1..10) { [void][Hand]::SetCursorPos($x0 + [int](($x1 - $x0) * $k / 10), $y0 + [int](($y1 - $y0) * $k / 10)); Start-Sleep -Milliseconds 15 }
   Start-Sleep -Milliseconds 200
+  $over = [Hand]::Over($x1, $y1)
+  Check "$name, the overlay is on top" ($over -eq "DrawbloodView") "($over)"
   $edge = (Shoot ([int](($x0 + $x1) / 2)) ([Math]::Min($y0, $y1) - 1) 1 1).GetPixel(0, 0)
   Check "$name, the border is on the screen" (($edge.ToArgb() -band 0xffffff) -eq 0xdc1f3a) "$edge"
   $seq = [Hand]::GetClipboardSequenceNumber(); $t = [Diagnostics.Stopwatch]::StartNew(); [Hand]::Up()
   while ([Hand]::GetClipboardSequenceNumber() -eq $seq -and $t.ElapsedMilliseconds -lt 5000) { }
   $ms = $t.ElapsedMilliseconds
+  if (-not $p.WaitForExit(1000)) { [Hand]::Key(27) }
   Check "$name, exit code 0" ($p.WaitForExit(5000) -and $p.ExitCode -eq 0) "(got $($p.ExitCode), $ms ms)"
   [Windows.Forms.Clipboard]::GetImage()
 }
