@@ -14,7 +14,8 @@ public static class Hand {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string c, string t);
+  public static bool There(string c) { return FindWindowW(c, null) != IntPtr.Zero; }
   public static void Down() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
   public static void Up() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
   public static void Right() { mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
@@ -42,7 +43,7 @@ function Same($a, $b) {
 }
 function WaitFor($class, $want = $true, $ms = 4000) {
   $t = [Diagnostics.Stopwatch]::StartNew()
-  while ($t.ElapsedMilliseconds -lt $ms) { if (([Hand]::FindWindowW($class, $null) -ne [IntPtr]::Zero) -eq $want) { return $true }; Start-Sleep -Milliseconds 5 }
+  while ($t.ElapsedMilliseconds -lt $ms) { if ([Hand]::There($class) -eq $want) { return $true }; Start-Sleep -Milliseconds 5 }
   $false
 }
 function Snip($line) {
@@ -64,10 +65,13 @@ $f.Add_Paint({ param($s, $e) for ($i = 0; $i -lt 40; $i++) { for ($j = 0; $j -lt
   $b = New-Object Drawing.SolidBrush $c; $e.Graphics.FillRectangle($b, $i * 16, $j * 16, 16, 16); $b.Dispose() } } })
 [Windows.Forms.Application]::Run($f)
 '@ | Set-Content $art
-$canvas = Start-Process powershell "-NoProfile -File `"$art`"" -PassThru -WindowStyle Hidden
-Start-Sleep 4
+$canvas = Start-Process powershell "-NoProfile -File `"$art`"" -PassThru
+Start-Sleep 5
 $screen = [Windows.Forms.SystemInformation]::VirtualScreen
 Write-Host "screen $screen"
+$look = Screen 100 120 400 300
+$colours = @{}; for ($y = 0; $y -lt 300; $y += 7) { for ($x = 0; $x -lt 400; $x += 7) { $colours[$look.GetPixel($x, $y).ToArgb()] = 1 } }
+Check "there is something to photograph" ($colours.Count -gt 100) "($($colours.Count) colours)"
 [void][Hand]::SetCursorPos(900, 700); Start-Sleep -Milliseconds 300
 
 try {
@@ -82,6 +86,8 @@ try {
   foreach ($k in 1..10) { [void][Hand]::SetCursorPos(150 + 35 * $k, 150 + 25 * $k); Start-Sleep -Milliseconds 15 }
   Start-Sleep -Milliseconds 900
   (Screen $screen.X $screen.Y $screen.Width $screen.Height).Save("$Out\overlay.png")
+  $o = [Drawing.Image]::FromFile("$Out\overlay.png")
+  Check "the border is on the screen" ((($o.GetPixel(300, 149).ToArgb()) -band 0xffffff) -eq 0xdc1f3a) "$($o.GetPixel(300, 149))"
   $seq = [Hand]::GetClipboardSequenceNumber(); $t = [Diagnostics.Stopwatch]::StartNew(); [Hand]::Up()
   while ([Hand]::GetClipboardSequenceNumber() -eq $seq -and $t.ElapsedMilliseconds -lt 5000) { }
   Write-Host "time from letting go to the clipboard: $($t.ElapsedMilliseconds) ms"
