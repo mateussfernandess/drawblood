@@ -1,0 +1,40 @@
+/// Draws the overlay over a PNG, to look at the design without Windows:
+/// `drawblood preview SCREEN.png OUT.png X0 Y0 X1 Y1 [SCALE]`
+namespace drawblood
+
+fn number(a: Vec<str>, i: u64, or: i64) -> i64 {
+    if i >= a.len() { or } else { (std.num.parse_u64(a[i]) ?? 0).to_i64() }
+}
+
+pub fn shot_png(s: Shot) -> Vec<u8> fails { image.Error } {
+    let bytes = Vec.with_capacity<u8>(s.px.len() * 4)
+    for c in s.px {
+        bytes.push(((c >> 16) & 255).to_u8())
+        bytes.push(((c >> 8) & 255).to_u8())
+        bytes.push((c & 255).to_u8())
+        bytes.push(255)
+    }
+    image.png_encode(image.Image { w: s.w.to_u32(), h: s.h.to_u32(), pixels: bytes })?
+}
+
+pub fn png_shot(png: [u8]) -> Shot fails { image.Error } {
+    let im = image.decode(png, image.Caps {})?
+    let px = Vec.with_capacity<u32>(im.pixels.len() / 4)
+    for i in 0..im.pixels.len() / 4 {
+        px.push((im.pixels[i * 4].to_u32() << 16) | (im.pixels[i * 4 + 1].to_u32() << 8) | im.pixels[i * 4 + 2].to_u32())
+    }
+    Shot { w: im.w.to_i64(), h: im.h.to_i64(), px }
+}
+
+pub fn preview(a: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    if a.len() < 6 { std.sys.Stdio.eprintln("preview SCREEN.png OUT.png X0 Y0 X1 Y1 [SCALE]"); return 2 }
+    try {
+        let shot = png_shot(std.sys.Fs.read(a[0])?)?
+        let x = number(a, 4, 0)
+        let y = number(a, 5, 0)
+        let l = Look { x, y, pick: dragged(number(a, 2, 0), number(a, 3, 0), x, y), dragging: true, age: DRIP_MS, scale: number(a, 6, 1) }
+        let p = draw(shot, l, shot.bounds())
+        std.sys.Fs.write(a[1], shot_png(Shot { w: shot.w, h: shot.h, px: p.px })?)?
+        0
+    } catch { _ => { std.sys.Stdio.eprintln("preview: can't read or write the image"); 1 } }
+    }

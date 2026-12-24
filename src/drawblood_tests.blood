@@ -1,0 +1,105 @@
+namespace drawblood
+
+fn plain(w: i64, h: i64, c: u32) -> Shot {
+    let px = Vec.new<u32>()
+    for _ in 0..w * h { px.push(c) }
+    Shot { w, h, px }
+}
+
+test "a drag includes both end pixels, in any direction" {
+    assert dragged(10, 20, 14, 21) == Rect { x0: 10, y0: 20, x1: 15, y1: 22 }
+    assert dragged(14, 21, 10, 20) == Rect { x0: 10, y0: 20, x1: 15, y1: 22 }
+    assert dragged(5, 5, 5, 5).w() == 1
+}
+
+test "a crop keeps the right pixels and stays inside the screen" {
+    let s = Shot { w: 3, h: 2, px: [1, 2, 3, 4, 5, 6] }
+    let c = s.crop(Rect { x0: 1, y0: 0, x1: 9, y1: 9 })
+    assert c.w == 2 && c.h == 2
+    assert c.px[0] == 2 && c.px[1] == 3 && c.px[2] == 5 && c.px[3] == 6
+    assert s.crop(Rect { x0: 5, y0: 5, x1: 9, y1: 9 }).px.is_empty()
+}
+
+test "nothing is ever drawn inside the selection by the border" {
+    let s = plain(300, 200, 0x123456)
+    let pick = Rect { x0: 100, y0: 80, x1: 200, y1: 120 }
+    for age in [0i64, 150, 200, 250, 300, 400, 600] {
+        let q = draw(s, Look { x: 199, y: 119, pick, dragging: true, age, loupe: false }, s.bounds())
+        for y in pick.y0..pick.y1 { for x in pick.x0..pick.x1 { assert q.px[(y * 300 + x).to_u64()] == 0x123456 } }
+    }
+    let p = draw(s, Look { x: 199, y: 119, pick, dragging: true, age: DRIP_MS, loupe: false }, s.bounds())
+    assert p.px[79u64 * 300 + 150] == RED
+    assert p.px[120u64 * 300 + 150] == RED
+}
+
+test "every pixel the overlay changes is inside its marks" {
+    let s = plain(420, 320, 0x203040)
+    for k in 1..3i64 {
+        for x in [0i64, 60, 210, 415] {
+            for y in [0i64, 90, 160, 315] {
+                let l = Look { x, y, pick: dragged(150, 120, x, y), dragging: true, age: DRIP_MS, scale: k }
+                let p = draw(s, l, s.bounds())
+                let m = marks(l, s.bounds())
+                for i in 0..p.px.len() {
+                    if p.px[i] == 0x203040 { continue }
+                    let px = i.to_i64() % 420
+                    let py = i.to_i64() / 420
+                    let found = false
+                    for r in m { if r.has(px, py) { found = true; break } }
+                    assert found
+                }
+            }
+        }
+    }
+}
+
+test "a patch shows the same pixels as the whole screen" {
+    let s = plain(400, 300, 0x445566)
+    let l = Look { x: 220, y: 160, pick: dragged(90, 70, 220, 160), dragging: true, age: 400, dim: true }
+    let whole = draw(s, l, s.bounds())
+    let part = draw(s, l, Rect { x0: 200, y0: 140, x1: 330, y1: 290 })
+    for y in 0..part.at.h() {
+        for x in 0..part.at.w() {
+            assert part.px[(y * part.at.w() + x).to_u64()] == whole.px[((y + 140) * 400 + x + 200).to_u64()]
+        }
+    }
+}
+
+test "the loupe centre shows the pixel under the mouse" {
+    let s = plain(400, 300, 0x000000)
+    s.px[100u64 * 400 + 100] = 0x00ff00
+    let l = Look { x: 100, y: 100, pick: Rect { x0: 0, y0: 0, x1: 0, y1: 0 }, dragging: false }
+    let (cx, cy) = lens_at(l, s.bounds())
+    let p = draw(s, l, s.bounds())
+    assert p.px[(cy * 400 + cx).to_u64()] == 0x00ff00
+}
+
+test "shortcuts" {
+    assert parse_hotkey("ctrl+alt+d") == .Some(Hotkey { mods: 3, key: 68 })
+    assert parse_hotkey("Win + Shift + X") == .Some(Hotkey { mods: 12, key: 88 })
+    assert parse_hotkey("PrintScreen") == .Some(Hotkey { mods: 0, key: 0x2c })
+    assert parse_hotkey("f9") == .Some(Hotkey { mods: 0, key: 0x78 })
+    // A bare letter would be taken away from every program.
+    for bad in ["", "d", "shift+d", "ctrl", "ctrl+ctrl+d", "ctrl+d+e", "f25", "f", "ctrl+é"] { assert parse_hotkey(bad) is .None }
+}
+
+test "file names" {
+    let t = Moment { year: 2026, month: 1, day: 9, hour: 7, minute: 5, second: 3 }
+    assert file_name("{date} {time}", t, 10, 20) == "2026-01-09 07-05-03"
+    assert file_name("ação {w}x{h}", t, 10, 20) == "ação 10x20"
+    assert file_name("..\\a/b:c?", t, 1, 1) == "..-a-b-c-"
+    assert file_name("  ", t, 1, 1) == "snip"
+}
+
+test "colours" {
+    assert hex6(0xdc1f3a) == "#DC1F3A"
+    assert hex6(0x00000a) == "#00000A"
+    assert mix(0xffffff, 0x000000, 255) == 0
+    assert mix(0xffffff, 0x000000, 0) == 0xffffff
+}
+
+test "mouse positions left of the main monitor are negative" {
+    assert low16(0x0005) == 5
+    assert low16(0xfffb) == -5
+    assert low16(0x7fff_0000_1234i64) == 0x1234
+}

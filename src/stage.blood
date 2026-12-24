@@ -1,0 +1,296 @@
+/// What the overlay looks like. No Windows calls here, so it's tested on any system.
+namespace drawblood
+
+pub const RED: u32 = 0xdc1f3a
+pub const WHITE: u32 = 0xf2f2f2
+pub const BLACK: u32 = 0x0a0a0a
+const DEEP: u32 = 0x8f1426
+const GLINT: u32 = 0xff5a70
+
+/// How long the drips take to run down, in milliseconds.
+pub const DRIP_MS: i64 = 900
+
+/// `x1` and `y1` are just past the last pixel.
+@derive(Copy, Show, Eq)
+pub struct Rect { x0: i64, y0: i64, x1: i64, y1: i64 }
+
+pub fn Rect.w(r: Rect) -> i64 { r.x1 - r.x0 }
+pub fn Rect.h(r: Rect) -> i64 { r.y1 - r.y0 }
+pub fn Rect.empty(r: Rect) -> bool { r.x1 <= r.x0 || r.y1 <= r.y0 }
+pub fn Rect.has(r: Rect, x: i64, y: i64) -> bool { x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1 }
+pub fn Rect.grow(r: Rect, n: i64) -> Rect { Rect { x0: r.x0 - n, y0: r.y0 - n, x1: r.x1 + n, y1: r.y1 + n } }
+pub fn Rect.cut(a: Rect, b: Rect) -> Rect {
+    Rect { x0: std.num.max(a.x0, b.x0), y0: std.num.max(a.y0, b.y0), x1: std.num.min(a.x1, b.x1), y1: std.num.min(a.y1, b.y1) }
+}
+pub fn Rect.join(a: Rect, b: Rect) -> Rect {
+    if a.empty() { return b }
+    if b.empty() { return a }
+    Rect { x0: std.num.min(a.x0, b.x0), y0: std.num.min(a.y0, b.y0), x1: std.num.max(a.x1, b.x1), y1: std.num.max(a.y1, b.y1) }
+}
+
+/// The rectangle dragged from one pixel to another, both included.
+pub fn dragged(ax: i64, ay: i64, bx: i64, by: i64) -> Rect {
+    Rect { x0: std.num.min(ax, bx), y0: std.num.min(ay, by), x1: std.num.max(ax, bx) + 1, y1: std.num.max(ay, by) + 1 }
+}
+
+/// Pixels as 0x00RRGGBB, top row first.
+pub struct Shot { w: i64, h: i64, px: Vec<u32> }
+
+pub fn Shot.bounds(a: Shot) -> Rect { Rect { x0: 0, y0: 0, x1: a.w, y1: a.h } }
+
+pub fn Shot.at(a: Shot, x: i64, y: i64) -> Option<u32> {
+    if x < 0 || y < 0 || x >= a.w || y >= a.h { .None } else { .Some(a.px[(y * a.w + x).to_u64()]) }
+}
+
+pub fn Shot.crop(a: Shot, want: Rect) -> Shot {
+    let r = want.cut(a.bounds())
+    if r.empty() { return Shot { w: 0, h: 0, px: Vec.new<u32>() } }
+    let px = Vec.with_capacity<u32>((r.w() * r.h()).to_u64())
+    for y in r.y0..r.y1 {
+        let row = (y * a.w).to_u64()
+        for i in row + r.x0.to_u64()..row + r.x1.to_u64() { px.push(a.px[i]) }
+    }
+    Shot { w: r.w(), h: r.h(), px }
+}
+
+/// Everything the overlay shows at one moment.
+@derive(Copy)
+pub struct Look {
+    /// Where the mouse is.
+    x: i64,
+    y: i64,
+    /// What would be captured now.
+    pick: Rect,
+    /// The mouse button is down. Otherwise `pick` is the window under the mouse.
+    dragging: bool,
+    /// Milliseconds since the button went down.
+    age: i64 = 0,
+    /// Size of one design pixel: 1 at 100%, 2 at 200%.
+    scale: i64 = 1,
+    dim: bool = false,
+    loupe: bool = true,
+    /// Show the size.
+    label: bool = true,
+}
+
+/// Part of the screen being redrawn, in screen coordinates.
+pub struct Patch { at: Rect, px: Vec<u32> }
+
+fn Patch.dot(mut p: Patch, x: i64, y: i64, c: u32) {
+    if p.at.has(x, y) { p.px[((y - p.at.y0) * p.at.w() + x - p.at.x0).to_u64()] = c }
+}
+
+fn Patch.fill(mut p: Patch, want: Rect, c: u32) {
+    let r = want.cut(p.at)
+    for y in r.y0..r.y1 { for x in r.x0..r.x1 { p.dot(x, y, c) } }
+}
+
+@overflow(wrap)
+fn noise(n: i64) -> u64 {
+    let z = n.to_u64() * 0x9e37_79b9_7f4a_7c15u64
+    z = (z ^ (z >> 30)) * 0xbf58_476d_1ce4_e5b9u64
+    z = (z ^ (z >> 27)) * 0x94d0_49bb_1331_11ebu64
+    z ^ (z >> 31)
+}
+
+const DRIP_STEP: i64 = 17
+const DRIP_MAX: i64 = 58
+
+/// The drip in slot `i` along a bottom edge: its centre, half width and length, before scaling.
+/// `None` for the slots that stay dry.
+fn drip(i: i64, age: i64) -> Option<(i64, i64, i64)> {
+    let n = noise(i + 7)
+    if n % 5 < 2 { return .None }
+    let full = 7 + ((n >> 8) % 100 * ((n >> 16) % 100)).to_i64() * (DRIP_MAX - 7) / 10_000
+    let late = ((n >> 24) % 300).to_i64()
+    let t = std.num.clamp((age - late) * 1000 / (DRIP_MS - 300), 0, 1000)
+    let eased = 1_000_000 - (1000 - t) * (1000 - t)
+    .Some((i * DRIP_STEP + ((n >> 32) % 7).to_i64(), 2 + ((n >> 40) % 2).to_i64(), full * eased / 1_000_000))
+}
+
+/// The box of a label: black text on red with torn sides. `k` is the size of one font pixel.
+pub fn label_box(x: i64, y: i64, text: str, k: i64) -> Rect {
+    Rect { x0: x, y0: y, x1: x + (text_width(text) + 8) * k, y1: y + 11 * k }
+}
+
+pub fn Patch.label(mut p: Patch, x: i64, y: i64, text: str, k: i64) {
+    let r = label_box(x, y, text, k)
+    if r.cut(p.at).empty() { return }
+    for row in 0..11i64 {
+        let l = (noise(row * 3 + 11) % 3).to_i64() * k
+        let e = (noise(row * 5 + 2) % 3).to_i64() * k
+        p.fill(Rect { x0: r.x0 + l, y0: r.y0 + row * k, x1: r.x1 - e, y1: r.y0 + (row + 1) * k }, RED)
+    }
+    let bytes: [u8] = text
+    for i in 0..bytes.len {
+        for gy in 0..7i64 {
+            for gx in 0..5i64 {
+                if !glyph_dot(bytes[i], gx, gy) { continue }
+                let px = r.x0 + (4 + i.to_i64() * 6 + gx) * k
+                let py = r.y0 + (2 + gy) * k
+                p.fill(Rect { x0: px, y0: py, x1: px + k, y1: py + k }, BLACK)
+            }
+        }
+    }
+}
+
+const LENS: i64 = 46
+const RING: i64 = 4
+const TAIL: i64 = 96
+/// Side of one magnified pixel, before scaling.
+const CELL: i64 = 8
+
+/// The loupe is a drop hanging from the mouse: its tip points at the pixel it magnifies.
+/// Returns which way it hangs and the centre of the lens.
+fn lens_at(l: Look, screen: Rect) -> (i64, i64) {
+    let reach = TAIL * 7 / 10 * l.scale
+    let room = (LENS + RING) * l.scale
+    let dx = if l.x + reach + room > screen.x1 { -1i64 } else { 1 }
+    let dy = if l.y + reach + room + 20 * l.scale > screen.y1 { -1i64 } else { 1 }
+    (l.x + dx * reach, l.y + dy * reach)
+}
+
+pub fn hex6(c: u32) -> str {
+    let digits: [u8] = "0123456789ABCDEF"
+    let out = "#"
+    for i in 0..6u32 { out.push_byte(digits[((c >> (20 - i * 4)) & 15).to_u64()]) }
+    out
+}
+
+fn drop_label(l: Look, screen: Rect, shot: Shot) -> (i64, i64, str) {
+    let (cx, cy) = lens_at(l, screen)
+    let text = hex6(shot.at(l.x, l.y) ?? 0)
+    let w = label_box(0, 0, text, 2 * l.scale).w()
+    (cx - w / 2, cy + (LENS + RING - 7) * l.scale, text)
+}
+
+fn Patch.loupe(mut p: Patch, shot: Shot, l: Look) {
+    let s = l.scale
+    let (cx, cy) = lens_at(l, shot.bounds())
+    let r = (LENS + RING) * s
+    let lens = LENS * s
+    let area = loupe_box(l, shot.bounds()).cut(p.at)
+    // The two straight sides run from the tip and touch the circle.
+    let ax = (cx - l.x).to_f32()
+    let ay = (cy - l.y).to_f32()
+    let far = std.f32.sqrt(ax * ax + ay * ay)
+    let ux = ax / far
+    let uy = ay / far
+    let slope = r.to_f32() / std.f32.sqrt(far * far - (r * r).to_f32())
+    let touch = far - (r * r).to_f32() / far
+    let tip = 7.0 * s.to_f32()
+    let cell = CELL * s
+    for y in area.y0..area.y1 {
+        for x in area.x0..area.x1 {
+            let dx = x - cx
+            let dy = y - cy
+            let d2 = dx * dx + dy * dy
+            if d2 < lens * lens {
+                let gx = std.i64.div_floor(dx + cell / 2, cell)
+                let gy = std.i64.div_floor(dy + cell / 2, cell)
+                let c = shot.at(l.x + gx, l.y + gy) ?? BLACK
+                let ex = dx + cell / 2 - gx * cell
+                let ey = dy + cell / 2 - gy * cell
+                let edge = ex < s || ey < s
+                if gx == 0 && gy == 0 && (edge || ex >= cell - s || ey >= cell - s) { c = RED }
+                else if edge { c = mix(c, BLACK, 60) }
+                p.dot(x, y, c)
+            } else if d2 < r * r {
+                // Lit from the top left, like everything else.
+                let lit = -(dx + dy) * 100 / r
+                p.dot(x, y, if lit > 108 { GLINT } else if lit < -95 { DEEP } else { RED })
+            } else {
+                let fx = (x - l.x).to_f32() + 0.5
+                let fy = (y - l.y).to_f32() + 0.5
+                let along = fx * ux + fy * uy
+                let side = std.f32.abs(fy * ux - fx * uy)
+                if along > tip && along < touch && side < (along - tip * 0.75) * slope { p.dot(x, y, RED) }
+            }
+        }
+    }
+    let (tx, ty, text) = drop_label(l, shot.bounds(), shot)
+    p.label(tx, ty, text, 2 * s)
+}
+
+/// `a` with `n` of 255 parts of `b`.
+pub fn mix(a: u32, b: u32, n: u32) -> u32 {
+    let m = 255 - n
+    let r = (((a >> 16) & 255) * m + ((b >> 16) & 255) * n) / 255
+    let g = (((a >> 8) & 255) * m + ((b >> 8) & 255) * n) / 255
+    let v = ((a & 255) * m + (b & 255) * n) / 255
+    (r << 16) | (g << 8) | v
+}
+
+fn loupe_box(l: Look, screen: Rect) -> Rect {
+    let (cx, cy) = lens_at(l, screen)
+    let r = (LENS + RING) * l.scale
+    let body = Rect { x0: cx - r, y0: cy - r, x1: cx + r + 1, y1: cy + r + 16 * l.scale }
+    body.join(Rect { x0: l.x, y0: l.y, x1: l.x + 1, y1: l.y + 1 })
+}
+
+fn size_text(r: Rect) -> str { "${r.w()} x ${r.h()}" }
+
+/// The size label sits above the selection, or inside it when there is no room above.
+fn size_at(l: Look) -> (i64, i64) {
+    let y = l.pick.y0 - 26 * l.scale
+    (l.pick.x0 - 2 * l.scale, if y < 0 { l.pick.y0 + 4 * l.scale } else { y })
+}
+
+/// The parts of the screen this look draws on.
+pub fn marks(l: Look, screen: Rect) -> Vec<Rect> {
+    let out = Vec.new<Rect>()
+    if l.dim { out.push(screen) }
+    if !l.pick.empty() {
+        let b = 2 * l.scale
+        let r = l.pick.grow(b)
+        let runs = if l.dragging { (DRIP_MAX + 4) * l.scale } else { 0i64 }
+        out.push(Rect { x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y0 + b })
+        out.push(Rect { x0: r.x0, y0: r.y1 - b, x1: r.x1, y1: r.y1 + runs })
+        out.push(Rect { x0: r.x0, y0: r.y0, x1: r.x0 + b, y1: r.y1 })
+        out.push(Rect { x0: r.x1 - b, y0: r.y0, x1: r.x1, y1: r.y1 })
+        if l.label { let (x, y) = size_at(l); out.push(label_box(x, y, size_text(l.pick), 2 * l.scale)) }
+    }
+    if l.loupe { out.push(loupe_box(l, screen)) }
+    out
+}
+
+/// The screen under `want` with the overlay drawn on it.
+pub fn draw(shot: Shot, l: Look, want: Rect) -> Patch {
+    let at = want.cut(shot.bounds())
+    if at.empty() { return Patch { at: Rect { x0: 0, y0: 0, x1: 0, y1: 0 }, px: Vec.new<u32>() } }
+    let p = Patch { at, px: shot.crop(at).px }
+    if l.dim {
+        for y in at.y0..at.y1 {
+            for x in at.x0..at.x1 {
+                if l.pick.has(x, y) { continue }
+                let i = ((y - at.y0) * at.w() + x - at.x0).to_u64()
+                p.px[i] = mix(p.px[i], BLACK, 120)
+            }
+        }
+    }
+    if !l.pick.empty() {
+        let s = l.scale
+        let r = l.pick.grow(2 * s)
+        if l.dragging {
+            let n = r.w() / (DRIP_STEP * s)
+            for i in 0..n {
+                if drip(i, l.age) is .Some((c, half, len)) {
+                    let mid = r.x0 + (c + 3) * s
+                    let end = r.y1 + len * s
+                    p.fill(Rect { x0: mid - half * s, y0: r.y1, x1: mid + half * s, y1: end }, RED)
+                    // A heavier tip, with a glint.
+                    p.fill(Rect { x0: mid - (half + 1) * s, y0: std.num.max(end - 5 * s, r.y1), x1: mid + (half + 1) * s, y1: end }, RED)
+                    p.fill(Rect { x0: mid - half * s, y0: end, x1: mid + half * s, y1: end + s }, RED)
+                    if len > 8 { p.fill(Rect { x0: mid - half * s, y0: std.num.max(end - 4 * s, r.y1), x1: mid - half * s + s, y1: end - s }, GLINT) }
+                }
+            }
+        }
+        p.fill(Rect { x0: r.x0, y0: r.y0, x1: r.x1, y1: l.pick.y0 }, RED)
+        p.fill(Rect { x0: r.x0, y0: l.pick.y1, x1: r.x1, y1: r.y1 }, RED)
+        p.fill(Rect { x0: r.x0, y0: r.y0, x1: l.pick.x0, y1: r.y1 }, RED)
+        p.fill(Rect { x0: l.pick.x1, y0: r.y0, x1: r.x1, y1: r.y1 }, RED)
+        if l.label { let (x, y) = size_at(l); p.label(x, y, size_text(l.pick), 2 * s) }
+    }
+    if l.loupe { p.loupe(shot, l) }
+    p
+}

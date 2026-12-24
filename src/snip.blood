@@ -1,0 +1,209 @@
+/// Choosing part of the screen, and what happens to it afterwards.
+namespace drawblood
+
+pub struct Options {
+    verb: str = "run",
+    hotkey: Hotkey = Hotkey { mods: 3, key: 68 },
+    hotkey_name: str = "ctrl+alt+d",
+    /// Folder for PNG files. Empty: only the clipboard.
+    save: str = "",
+    name: str = "{date} {time}",
+    rect: Option<Rect> = .None,
+    delay: u32 = 0,
+    pointer: bool = false,
+    dim: bool = false,
+    loupe: bool = true,
+    /// This is the copy that waits without a console window.
+    detached: bool = false,
+}
+
+const VIEW: str = "DrawbloodView"
+const BLEED: str = "DrawbloodBleed"
+
+const WM_PAINT: u32 = 15
+const WM_KEYDOWN: u32 = 0x100
+const WM_HOTKEY: u32 = 0x312
+const WM_MOUSEMOVE: u32 = 0x200
+const ESC_ID: i32 = 2
+
+/// The front window at a point, or the monitor. `x`, `y` and the result are Windows coordinates.
+fn under(list: Vec<Rect>, x: i64, y: i64) -> Rect needs { Win } {
+    for r in list { if r.has(x, y) { return r } }
+    let (m, _) = monitor(x, y)
+    m
+}
+
+fn moved(r: Rect, dx: i64, dy: i64) -> Rect { Rect { x0: r.x0 + dx, y0: r.y0 + dy, x1: r.x1 + dx, y1: r.y1 + dy } }
+
+/// The low 16 bits of `n` as a signed number.
+fn low16(n: i64) -> i64 {
+    let v = n & 0xffff
+    if v >= 0x8000 { v - 0x10000 } else { v }
+}
+
+/// Shows the frozen screen and lets the user pick a part of it. Returns that part in Windows
+/// coordinates and its pixels, or `None` if they cancelled.
+fn choose(o: Options) -> Option<(Rect, Shot)> needs { Win } {
+    let all = desktop()
+    // Everything is read before the overlay opens: menus and tooltips stay in the picture, and
+    // the overlay can't be in it.
+    let list = windows()
+    let shot = match grab(all, o.pointer) { .Some(s) => s, .None => return .None }
+    let before = Win.foreground()
+    let h = Win.create_window(0x88, wide(VIEW), wide("Drawblood"), 0x80000000, all.x0.to_i32(), all.y0.to_i32(), all.w().to_i32(), all.h().to_i32(), 0, 0, Win.module(.None), 0)
+    if h == 0 { return .None }
+    // No fade in.
+    let _ = Win.set_window_attribute(h, 3, 1, 4)
+    let _ = Win.show_window(h, 5)
+    // Esc works even if Windows refuses to give the overlay the keyboard.
+    let _ = Win.register_hotkey(h, ESC_ID, 0, 27)
+    let _ = Win.set_foreground(h)
+
+    let screen = shot.bounds()
+    let (wx, wy) = mouse()
+    let (_, scale) = monitor(wx, wy)
+    let l = Look { x: wx - all.x0, y: wy - all.y0, pick: moved(under(list, wx, wy), -all.x0, -all.y0).cut(screen), dragging: false, scale, dim: o.dim, loupe: o.loupe }
+    paint(h, draw(shot, l, screen))
+    let _ = Win.set_timer(h, 1, 16, 0)
+
+    let from: (i64, i64) = (0, 0)
+    let down = false
+    let since = 0u64
+    let taken: Option<Rect> = .None
+    let m = MSG {}
+    let going = true
+    while going && Win.get_message(mut m, 0, 0, 0) > 0 {
+        let old = l
+        let again = true
+        // Take everything that is waiting, then draw once.
+        while again {
+            let code = m.message
+            if code == WM_HOTKEY && m.wparam == ESC_ID.to_u64() || code == WM_KEYDOWN && m.wparam == 27 || code == 0x204 {
+                // Esc or the right button.
+                going = false
+                break
+            } else if code == WM_PAINT && m.hwnd == h {
+                let _ = Win.validate(h, 0)
+                paint(h, draw(shot, l, screen))
+            } else if code == WM_MOUSEMOVE || code == 0x201 || code == 0x202 {
+                // Where the mouse was when this happened. Asking where it is now would start a
+                // fast drag in the wrong place.
+                l.x = std.num.clamp(low16(m.lparam), 0, screen.x1 - 1)
+                l.y = std.num.clamp(low16(m.lparam >> 16), 0, screen.y1 - 1)
+                let x = l.x + all.x0
+                let y = l.y + all.y0
+                let (_, k) = monitor(x, y)
+                l.scale = k
+                if code == 0x201 { down = true; from = (l.x, l.y); since = Win.ticks() }
+                if down {
+                    let (fx, fy) = from
+                    // A hand that shakes a little while clicking isn't a drag.
+                    if std.num.max(l.x - fx, fx - l.x) + std.num.max(l.y - fy, fy - l.y) > 4 { l.dragging = true }
+                }
+                l.pick = if l.dragging { let (fx, fy) = from; dragged(fx, fy, l.x, l.y) } else { moved(under(list, x, y), -all.x0, -all.y0).cut(screen) }
+                if code == 0x202 && down { taken = .Some(l.pick); going = false; break }
+            } else if code == WM_KEYDOWN {
+                let step = if Win.key_state(16) < 0 { 10i32 } else { 1 }
+                let (x, y) = mouse()
+                let k = m.wparam
+                let dx = if k == 37 { -step } else if k == 39 { step } else { 0 }
+                let dy = if k == 38 { -step } else if k == 40 { step } else { 0 }
+                if dx != 0 || dy != 0 { let _ = Win.set_cursor_pos(x.to_i32() + dx, y.to_i32() + dy) }
+                if k == 13 { taken = .Some(l.pick); going = false; break }
+                if k == 70 { let (r, _) = monitor(x, y); taken = .Some(moved(r, -all.x0, -all.y0)); going = false; break }
+                if k == 65 { taken = .Some(screen); going = false; break }
+            } else {
+                let _ = Win.dispatch(m)
+            }
+            again = Win.peek_message(mut m, 0, 0, 0, 1) != 0
+        }
+        if !going { break }
+        if l.dragging { l.age = (Win.ticks() - since).to_i64() }
+        if l.x == old.x && l.y == old.y && l.pick == old.pick && l.dragging == old.dragging && (l.age == old.age || old.age > DRIP_MS) { continue }
+        if l.dim {
+            // Only what changed sides needs new shading.
+            paint(h, draw(shot, l, old.pick.join(l.pick).grow(64 * l.scale)))
+        }
+        let a = old
+        a.dim = false
+        for r in marks(a, screen) { paint(h, draw(shot, l, r)) }
+        let b = l
+        b.dim = false
+        for r in marks(b, screen) { paint(h, draw(shot, l, r)) }
+    }
+    let _ = Win.unregister_hotkey(h, ESC_ID)
+    let _ = Win.destroy_window(h)
+    if before != 0 { let _ = Win.set_foreground(before) }
+    match taken {
+        .Some(r) => { if r.empty() { .None } else { .Some((moved(r, all.x0, all.y0), shot.crop(r))) } },
+        .None => .None,
+    }
+}
+
+/// Lets the border fall for a moment where the picture was taken. The picture is already on the
+/// clipboard, and clicks go through.
+fn bleed(r: Rect) needs { Win } {
+    let (_, k) = monitor(r.x0, r.y0)
+    let room = Rect { x0: r.x0 - 4 * k, y0: r.y0 - 4 * k, x1: r.x1 + 4 * k, y1: r.y1 + (DRIP_MAX + 6) * k }
+    let h = Win.create_window(0x080800a8, wide(BLEED), wide(""), 0x80000000, room.x0.to_i32(), room.y0.to_i32(), room.w().to_i32(), room.h().to_i32(), 0, 0, Win.module(.None), 0)
+    if h == 0 { return }
+    let clear = 0x010101u32
+    let _ = Win.set_layered(h, clear, 0, 3)
+    let _ = Win.set_window_attribute(h, 3, 1, 4)
+    let _ = Win.show_window(h, 8)
+    let px = Vec.with_capacity<u32>((room.w() * room.h()).to_u64())
+    for _ in 0..room.w() * room.h() { px.push(clear) }
+    let blank = Shot { w: room.w(), h: room.h(), px }
+    let l = Look { x: 0, y: 0, pick: moved(r, -room.x0, -room.y0), dragging: true, loupe: false, label: false, scale: k }
+    let start = Win.ticks()
+    let m = MSG {}
+    let first = true
+    while true {
+        let t = (Win.ticks() - start).to_i64()
+        if t > 420 { break }
+        l.age = 250 + t * 2
+        // No label here: only the frame and its drips.
+        // All of it once, while it is still invisible. After that only the drips move.
+        paint(h, draw(blank, l, if first { blank.bounds() } else { marks(l, blank.bounds())[1] }))
+        let alpha = if t > 180 { (420 - t) * 255 / 240 } else { 255 }
+        if first || t > 180 { let _ = Win.set_layered(h, clear, alpha.to_u8(), 3) }
+        first = false
+        while Win.peek_message(mut m, h, 0, 0, 1) != 0 { if m.message == WM_PAINT { let _ = Win.validate(h, 0); first = true } }
+        Win.sleep(12)
+    }
+    let _ = Win.destroy_window(h)
+}
+
+/// Saves `s` as a PNG that doesn't exist yet and returns its path.
+fn save(o: Options, s: Shot) -> str needs { Win, std.sys.Fs } fails { std.sys.IoError, image.Error } {
+    let t = SYSTEMTIME {}
+    Win.local_time(mut t)
+    let at = Moment { year: t.year.to_u32(), month: t.month.to_u32(), day: t.day.to_u32(), hour: t.hour.to_u32(), minute: t.minute.to_u32(), second: t.second.to_u32() }
+    let base = "${o.save}\\${file_name(o.name, at, s.w, s.h)}"
+    let path = "$base.png"
+    let n = 2u64
+    while std.sys.Fs.exists(path)? { path = "$base ($n).png"; n += 1 }
+    std.sys.Fs.write(path, shot_png(s)?)?
+    path
+}
+
+pub enum Outcome { Taken { w: i64, h: i64, path: str }, Cancelled, Failed { why: str } }
+
+/// One whole capture: choose, copy, save.
+fn snip(o: Options, owner: u64) -> Outcome needs { Win, std.sys.Fs } {
+    if o.delay > 0 { Win.sleep(o.delay * 1000) }
+    let got: Option<(Rect, Shot)> = if o.rect is .Some(r) { match grab(r, o.pointer) { .Some(s) => .Some((r, s)), .None => .None } } else { choose(o) }
+    match got {
+        .None => if o.rect is .Some(_) { .Failed { why: "Windows did not allow the capture" } } else { .Cancelled },
+        .Some((at, s)) => {
+            // The clipboard comes first: a slow disk must not hold up a paste.
+            if !to_clipboard(owner, s) { return .Failed { why: "another program is holding the clipboard" } }
+            if o.rect is .None { bleed(at) }
+            let path = ""
+            if !o.save.is_empty() {
+                path = try { save(o, s)? } catch { _ => return .Failed { why: "copied, but could not save in ${o.save}" } }
+            }
+            .Taken { w: s.w, h: s.h, path }
+        },
+    }
+}

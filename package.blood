@@ -1,0 +1,28 @@
+/// Drawblood: a snipping tool for Windows, in Blood.
+Package {
+    name: "drawblood"
+    version: "0.1.0"
+    src: "src"
+    entry: "drawblood.main"
+    ffi: Ffi {
+        symbols: [
+            "GetModuleHandleW", "GetProcAddress", "GetLastError", "Sleep", "GetTickCount64", "GetLocalTime",
+            "GlobalAlloc", "GlobalFree", "GlobalLock", "GlobalUnlock", "RtlMoveMemory", "GetConsoleProcessList",
+            "FreeConsole", "GetStdHandle", "GetModuleFileNameW", "GetCommandLineW", "lstrlenW", "CreateProcessW",
+            "CloseHandle", "WriteFile", "RegisterClassW", "CreateWindowExW", "DestroyWindow", "ShowWindow",
+            "SetForegroundWindow", "GetForegroundWindow", "FindWindowW", "GetMessageW", "PeekMessageW",
+            "DispatchMessageW", "PostMessageW", "SetTimer", "RegisterHotKey", "UnregisterHotKey", "ValidateRect",
+            "GetSystemMetrics", "GetCursorPos", "SetCursorPos", "GetCursorInfo", "GetIconInfo", "DrawIconEx",
+            "LoadCursorW", "GetKeyState", "GetTopWindow", "GetWindow", "IsWindowVisible", "IsIconic",
+            "GetWindowRect", "GetWindowLongW", "GetClassNameW", "MonitorFromPoint", "GetMonitorInfoW",
+            "SetLayeredWindowAttributes", "MessageBoxW", "OpenClipboard", "EmptyClipboard", "SetClipboardData",
+            "CloseClipboard", "GetDC", "ReleaseDC", "CreateCompatibleDC", "DeleteDC", "CreateCompatibleBitmap",
+            "SelectObject", "DeleteObject", "BitBlt", "GetDIBits", "SetDIBitsToDevice", "DwmGetWindowAttribute",
+            "DwmSetWindowAttribute", "GetDpiForMonitor",
+        ]
+        windows: Link { libs: ["user32", "gdi32", "dwmapi", "shcore"] }
+    }
+    deps: [
+        Dep { name: "image", source: .Blood }
+    ]
+}

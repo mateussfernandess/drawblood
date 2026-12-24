@@ -1,0 +1,281 @@
+/// The Win32 calls Drawblood makes. There is no C in between.
+namespace drawblood
+
+@repr(C) @derive(Copy)
+struct POINT { x: i32 = 0, y: i32 = 0 }
+
+@repr(C) @derive(Copy)
+struct RECT { left: i32 = 0, top: i32 = 0, right: i32 = 0, bottom: i32 = 0 }
+
+@repr(C) @derive(Copy)
+struct MSG { hwnd: u64 = 0, message: u32 = 0, wparam: u64 = 0, lparam: i64 = 0, time: u32 = 0, pt: POINT = POINT {}, extra: u32 = 0 }
+
+@repr(C) @derive(Copy)
+struct WNDCLASSW { style: u32 = 0, proc: u64 = 0, cls_extra: i32 = 0, wnd_extra: i32 = 0, instance: u64 = 0, icon: u64 = 0, cursor: u64 = 0, brush: u64 = 0, menu: u64 = 0, name: u64 = 0 }
+
+/// A BITMAPINFOHEADER for 32-bit pixels, with room for the colour table that isn't used.
+@repr(C) @derive(Copy)
+struct BITMAPINFO { size: u32 = 40, width: i32 = 0, height: i32 = 0, planes: u16 = 1, bits: u16 = 32, compression: u32 = 0, bytes: u32 = 0, xppm: i32 = 0, yppm: i32 = 0, used: u32 = 0, important: u32 = 0, table: u32 = 0 }
+
+@repr(C) @derive(Copy)
+struct MONITORINFO { size: u32 = 40, screen: RECT = RECT {}, work: RECT = RECT {}, flags: u32 = 0 }
+
+@repr(C) @derive(Copy)
+struct CURSORINFO { size: u32 = 24, flags: u32 = 0, cursor: u64 = 0, x: i32 = 0, y: i32 = 0 }
+
+@repr(C) @derive(Copy)
+struct ICONINFO { icon: i32 = 0, hot_x: u32 = 0, hot_y: u32 = 0, mask: u64 = 0, color: u64 = 0 }
+
+@repr(C) @derive(Copy)
+struct SYSTEMTIME { year: u16 = 0, month: u16 = 0, weekday: u16 = 0, day: u16 = 0, hour: u16 = 0, minute: u16 = 0, second: u16 = 0, ms: u16 = 0 }
+
+@target(os: "windows")
+extern service Win {
+    fn module(@ptr name: Option<[u16]>) -> u64 = "GetModuleHandleW"
+    fn proc_address(module: u64, @ptr name: [u8]) -> u64 = "GetProcAddress"
+    fn last_error() -> u32 = "GetLastError"
+    fn sleep(ms: u32) = "Sleep"
+    fn ticks() -> u64 = "GetTickCount64"
+    fn local_time(mut t: SYSTEMTIME) = "GetLocalTime"
+    fn alloc(flags: u32, bytes: u64) -> u64 = "GlobalAlloc"
+    fn free(h: u64) -> u64 = "GlobalFree"
+    fn lock(h: u64) -> u64 = "GlobalLock"
+    fn unlock(h: u64) -> i32 = "GlobalUnlock"
+    fn copy_text(to: u64, @ptr from: [u16], bytes: u64) = "RtlMoveMemory"
+    fn copy_info(to: u64, from: BITMAPINFO, bytes: u64) = "RtlMoveMemory"
+    fn copy_pixels(to: u64, @ptr from: [u32], bytes: u64) = "RtlMoveMemory"
+    fn console_users(@ptr mut ids: [u32], n: u32) -> u32 = "GetConsoleProcessList"
+    fn free_console() -> i32 = "FreeConsole"
+    fn std_handle(which: u32) -> u64 = "GetStdHandle"
+    fn my_path(module: u64, @ptr mut buf: [u16], n: u32) -> u32 = "GetModuleFileNameW"
+    fn command_line() -> u64 = "GetCommandLineW"
+    fn text_len(at: u64) -> i32 = "lstrlenW"
+    fn read_text(@ptr mut to: [u16], from: u64, bytes: u64) = "RtlMoveMemory"
+    fn create_process(@ptr app: [u16], @ptr mut line: [u16], proc_sec: u64, thread_sec: u64, inherit: i32, flags: u32, env: u64, dir: u64, @ptr startup: [u64], @ptr mut info: [u64]) -> i32 = "CreateProcessW"
+    fn close_handle(h: u64) -> i32 = "CloseHandle"
+    fn write_file(h: u64, @ptr bytes: [u8], n: u32, mut wrote: u32, overlapped: u64) -> i32 = "WriteFile"
+
+    fn register_class(c: WNDCLASSW) -> u16 = "RegisterClassW"
+    fn create_window(ex: u32, @ptr class: [u16], @ptr title: [u16], style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, instance: u64, param: u64) -> u64 = "CreateWindowExW"
+    fn destroy_window(h: u64) -> i32 = "DestroyWindow"
+    fn show_window(h: u64, how: i32) -> i32 = "ShowWindow"
+    fn set_foreground(h: u64) -> i32 = "SetForegroundWindow"
+    fn foreground() -> u64 = "GetForegroundWindow"
+    fn find_window(@ptr class: [u16], @ptr title: Option<[u16]>) -> u64 = "FindWindowW"
+    fn get_message(mut m: MSG, h: u64, lo: u32, hi: u32) -> i32 = "GetMessageW"
+    fn peek_message(mut m: MSG, h: u64, lo: u32, hi: u32, how: u32) -> i32 = "PeekMessageW"
+    fn dispatch(m: MSG) -> i64 = "DispatchMessageW"
+    fn post(h: u64, m: u32, w: u64, l: i64) -> i32 = "PostMessageW"
+    fn set_timer(h: u64, id: u64, ms: u32, proc: u64) -> u64 = "SetTimer"
+    fn register_hotkey(h: u64, id: i32, mods: u32, key: u32) -> i32 = "RegisterHotKey"
+    fn unregister_hotkey(h: u64, id: i32) -> i32 = "UnregisterHotKey"
+    fn validate(h: u64, rect: u64) -> i32 = "ValidateRect"
+    fn metric(which: i32) -> i32 = "GetSystemMetrics"
+    fn cursor_pos(mut p: POINT) -> i32 = "GetCursorPos"
+    fn set_cursor_pos(x: i32, y: i32) -> i32 = "SetCursorPos"
+    fn cursor_info(mut c: CURSORINFO) -> i32 = "GetCursorInfo"
+    fn icon_info(h: u64, mut i: ICONINFO) -> i32 = "GetIconInfo"
+    fn draw_icon(dc: u64, x: i32, y: i32, icon: u64, w: i32, h: i32, step: u32, brush: u64, flags: u32) -> i32 = "DrawIconEx"
+    fn load_cursor(instance: u64, name: u64) -> u64 = "LoadCursorW"
+    fn key_state(key: i32) -> i16 = "GetKeyState"
+    fn top_window(h: u64) -> u64 = "GetTopWindow"
+    fn next_window(h: u64, how: u32) -> u64 = "GetWindow"
+    fn is_visible(h: u64) -> i32 = "IsWindowVisible"
+    fn is_iconic(h: u64) -> i32 = "IsIconic"
+    fn window_rect(h: u64, mut r: RECT) -> i32 = "GetWindowRect"
+    fn window_long(h: u64, which: i32) -> i32 = "GetWindowLongW"
+    fn class_name(h: u64, @ptr mut buf: [u16], n: i32) -> i32 = "GetClassNameW"
+    fn monitor_at(x_y: u64, flags: u32) -> u64 = "MonitorFromPoint"
+    fn monitor_info(m: u64, mut i: MONITORINFO) -> i32 = "GetMonitorInfoW"
+    fn set_layered(h: u64, key: u32, alpha: u8, flags: u32) -> i32 = "SetLayeredWindowAttributes"
+    fn message_box(h: u64, @ptr text: [u16], @ptr title: [u16], kind: u32) -> i32 = "MessageBoxW"
+    fn open_clipboard(h: u64) -> i32 = "OpenClipboard"
+    fn empty_clipboard() -> i32 = "EmptyClipboard"
+    fn set_clipboard(format: u32, h: u64) -> u64 = "SetClipboardData"
+    fn close_clipboard() -> i32 = "CloseClipboard"
+    fn window_dc(h: u64) -> u64 = "GetDC"
+    fn release_dc(h: u64, dc: u64) -> i32 = "ReleaseDC"
+
+    fn memory_dc(dc: u64) -> u64 = "CreateCompatibleDC"
+    fn delete_dc(dc: u64) -> i32 = "DeleteDC"
+    fn bitmap(dc: u64, w: i32, h: i32) -> u64 = "CreateCompatibleBitmap"
+    fn select(dc: u64, h: u64) -> u64 = "SelectObject"
+    fn delete_object(h: u64) -> i32 = "DeleteObject"
+    fn blit(to: u64, x: i32, y: i32, w: i32, h: i32, from: u64, sx: i32, sy: i32, how: u32) -> i32 = "BitBlt"
+    fn read_pixels(dc: u64, bmp: u64, first: u32, n: u32, @ptr mut px: [u32], mut info: BITMAPINFO, use: u32) -> i32 = "GetDIBits"
+    fn put_pixels(dc: u64, x: i32, y: i32, w: u32, h: u32, sx: i32, sy: i32, first: u32, n: u32, @ptr px: [u32], info: BITMAPINFO, use: u32) -> i32 = "SetDIBitsToDevice"
+
+    fn window_attribute(h: u64, which: u32, mut r: RECT, bytes: u32) -> i32 = "DwmGetWindowAttribute"
+    fn window_cloaked(h: u64, which: u32, mut r: u32, bytes: u32) -> i32 = "DwmGetWindowAttribute"
+    fn set_window_attribute(h: u64, which: u32, v: u32, bytes: u32) -> i32 = "DwmSetWindowAttribute"
+    fn monitor_dpi(m: u64, kind: i32, mut x: u32, mut y: u32) -> i32 = "GetDpiForMonitor"
+}
+
+fn wide(s: str) -> Vec<u16> {
+    let v = std.utf16.utf8_to_utf16(s)
+    v.push(0)
+    v
+}
+
+/// The whole desktop, all monitors, in Windows coordinates. It can start below zero.
+fn desktop() -> Rect needs { Win } {
+    let x = Win.metric(76).to_i64()
+    let y = Win.metric(77).to_i64()
+    Rect { x0: x, y0: y, x1: x + Win.metric(78).to_i64(), y1: y + Win.metric(79).to_i64() }
+}
+
+fn mouse() -> (i64, i64) needs { Win } {
+    let p = POINT {}
+    let _ = Win.cursor_pos(mut p)
+    (p.x.to_i64(), p.y.to_i64())
+}
+
+/// The monitor at a point and its scale: 1 up to 149%, 2 up to 249%, and so on.
+fn monitor(x: i64, y: i64) -> (Rect, i64) needs { Win } {
+    // A POINT passed by value is one 64-bit register: x in the low half, y in the high half.
+    let m = Win.monitor_at((x.to_u32().to_u64()) | (y.to_u32().to_u64() << 32), 2)
+    let i = MONITORINFO {}
+    let _ = Win.monitor_info(m, mut i)
+    let dx = 96u32
+    let dy = 96u32
+    let _ = Win.monitor_dpi(m, 0, mut dx, mut dy)
+    (of_rect(i.screen), std.num.max((dx.to_i64() + 48) / 96, 1))
+}
+
+fn of_rect(r: RECT) -> Rect { Rect { x0: r.left.to_i64(), y0: r.top.to_i64(), x1: r.right.to_i64(), y1: r.bottom.to_i64() } }
+
+/// Copies `r` of the desktop. `None` when Windows won't let us, as on the lock screen.
+fn grab(r: Rect, pointer: bool) -> Option<Shot> needs { Win } {
+    let w = r.w().to_i32()
+    let h = r.h().to_i32()
+    if w <= 0 || h <= 0 { return .None }
+    let screen = Win.window_dc(0)
+    let mem = Win.memory_dc(screen)
+    let bmp = Win.bitmap(screen, w, h)
+    let old = Win.select(mem, bmp)
+    // SRCCOPY | CAPTUREBLT, so see-through windows are included.
+    let ok = Win.blit(mem, 0, 0, w, h, screen, r.x0.to_i32(), r.y0.to_i32(), 0x40cc0020) != 0
+    if pointer {
+        let c = CURSORINFO {}
+        if Win.cursor_info(mut c) != 0 && c.flags & 1 == 1 {
+            let i = ICONINFO {}
+            let _ = Win.icon_info(c.cursor, mut i)
+            let _ = Win.draw_icon(mem, c.x - r.x0.to_i32() - i.hot_x.to_i32(), c.y - r.y0.to_i32() - i.hot_y.to_i32(), c.cursor, 0, 0, 0, 0, 3)
+            if i.mask != 0 { let _ = Win.delete_object(i.mask) }
+            if i.color != 0 { let _ = Win.delete_object(i.color) }
+        }
+    }
+    let _ = Win.select(mem, old)
+    let n = (r.w() * r.h()).to_u64()
+    let px = Vec.with_capacity<u32>(n)
+    for _ in 0..n { px.push(0) }
+    // A negative height puts the top row first.
+    let info = BITMAPINFO { width: w, height: -h }
+    let rows = if ok { Win.read_pixels(mem, bmp, 0, h.to_u32(), mut px, mut info, 0) } else { 0 }
+    let _ = Win.delete_object(bmp)
+    let _ = Win.delete_dc(mem)
+    let _ = Win.release_dc(0, screen)
+    if rows != h { return .None }
+    for p in mut px { p = p & 0xffffff }
+    .Some(Shot { w: r.w(), h: r.h(), px })
+}
+
+/// Draws `p` in the window whose top left corner is the patch's origin.
+fn paint(h: u64, p: Patch) needs { Win } {
+    if p.at.empty() { return }
+    let w = p.at.w()
+    let n = p.at.h()
+    let dc = Win.window_dc(h)
+    let _ = Win.put_pixels(dc, p.at.x0.to_i32(), p.at.y0.to_i32(), w.to_u32(), n.to_u32(), 0, 0, 0, n.to_u32(), p.px, BITMAPINFO { width: w.to_i32(), height: -n.to_i32() }, 0)
+    let _ = Win.release_dc(h, dc)
+}
+
+/// Puts `s` on the clipboard as a bitmap. Another program may hold the clipboard, so it tries
+/// for up to half a second.
+fn to_clipboard(owner: u64, s: Shot) -> bool needs { Win } {
+    let bytes = s.px.len() * 4
+    let mem = Win.alloc(2, 40 + bytes)
+    if mem == 0 { return false }
+    let at = Win.lock(mem)
+    Win.copy_info(at, BITMAPINFO { width: s.w.to_i32(), height: s.h.to_i32(), bytes: bytes.to_u32() }, 40)
+    // Some programs only read bitmaps that start at the bottom row.
+    let flipped = Vec.with_capacity<u32>(s.px.len())
+    for y in 0..s.h {
+        let row = ((s.h - 1 - y) * s.w).to_u64()
+        for i in row..row + s.w.to_u64() { flipped.push(s.px[i] | 0xff000000) }
+    }
+    Win.copy_pixels(at + 40, flipped, bytes)
+    let _ = Win.unlock(mem)
+    for _ in 0..50 {
+        if Win.open_clipboard(owner) != 0 {
+            let _ = Win.empty_clipboard()
+            let done = Win.set_clipboard(8, mem) != 0
+            let _ = Win.close_clipboard()
+            if !done { let _ = Win.free(mem) }
+            return done
+        }
+        Win.sleep(10)
+    }
+    let _ = Win.free(mem)
+    false
+}
+
+/// The windows on screen, front to back, as seen by the user.
+fn windows() -> Vec<Rect> needs { Win } {
+    let out = Vec.new<Rect>()
+    let h = Win.top_window(0)
+    let guard = 0u64
+    while h != 0 && guard < 5000 {
+        guard += 1
+        let me = h
+        h = Win.next_window(h, 2)
+        if Win.is_visible(me) == 0 || Win.is_iconic(me) != 0 { continue }
+        // Windows that let clicks through are decorations.
+        if Win.window_long(me, -20) & 0x20 != 0 { continue }
+        let cloaked = 0u32
+        if Win.window_cloaked(me, 14, mut cloaked, 4) == 0 && cloaked != 0 { continue }
+        let name: Vec<u16> = [0, 0, 0, 0, 0, 0, 0, 0]
+        let _ = Win.class_name(me, mut name, 8)
+        // "Progman" and "WorkerW" are the desktop: a click there takes the monitor.
+        if name[0] == 80 && name[1] == 114 && name[2] == 111 && name[3] == 103 { continue }
+        if name[0] == 87 && name[1] == 111 && name[2] == 114 && name[6] == 87 { continue }
+        let r = RECT {}
+        // The frame Windows draws. GetWindowRect also counts the invisible resize borders.
+        if Win.window_attribute(me, 9, mut r, 16) != 0 && Win.window_rect(me, mut r) == 0 { continue }
+        let b = of_rect(r)
+        if b.w() > 8 && b.h() > 8 { out.push(b) }
+    }
+    out
+}
+
+/// Makes a window class whose procedure is Windows' own `DefWindowProcW`. Everything Drawblood
+/// needs arrives in the message queue, so Windows never has to call back into Blood.
+fn make_class(name: str, cursor: u64) needs { Win } {
+    let text = wide(name)
+    let mem = Win.alloc(0, text.len() * 2)
+    Win.copy_text(mem, text, text.len() * 2)
+    let def = Win.proc_address(Win.module(.Some(wide("user32.dll"))), "DefWindowProcW\0")
+    let _ = Win.register_class(WNDCLASSW { proc: def, instance: Win.module(.None), cursor: Win.load_cursor(0, cursor), name: mem })
+}
+
+/// Starts this program again with the same arguments and `more`, without a console window.
+fn start_again(more: str) -> bool needs { Win } {
+    let app = Vec.new<u16>()
+    for _ in 0..1024 { app.push(0) }
+    let n = Win.my_path(0, mut app, 1024)
+    if n == 0 || n >= 1024 { return false }
+    let at = Win.command_line()
+    let len = Win.text_len(at).to_u64()
+    let line = Vec.with_capacity<u16>(len + 32)
+    for _ in 0..len { line.push(0) }
+    Win.read_text(mut line, at, len * 2)
+    for c in wide(" $more") { line.push(c) }
+    // A STARTUPINFOW is 104 bytes and starts with its size.
+    let startup: [u64; 13] = [104, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let info: [u64; 3] = [0, 0, 0]
+    // DETACHED_PROCESS
+    if Win.create_process(app, mut line, 0, 0, 0, 8, 0, 0, startup, mut info) == 0 { return false }
+    let _ = Win.close_handle(info[0])
+    let _ = Win.close_handle(info[1])
+    true
+}

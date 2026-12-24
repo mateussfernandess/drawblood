@@ -1,0 +1,49 @@
+/// Shortcut names such as `ctrl+alt+d`, and file names from templates.
+namespace drawblood
+
+@derive(Copy, Show, Eq)
+pub struct Hotkey { mods: u32, key: u32 }
+
+/// Reads a shortcut. It needs one key, and letters and digits also need ctrl, alt or win.
+pub fn parse_hotkey(s: str) -> Option<Hotkey> {
+    let mods = 0u32
+    let key = 0u32
+    for part in std.text.lower(s).split("+") {
+        let p = part.trim()
+        let bit = if p == "alt" { 1u32 } else if p == "ctrl" || p == "control" { 2 } else if p == "shift" { 4 } else if p == "win" { 8 } else { 0 }
+        if bit != 0 {
+            if mods & bit != 0 { return .None }
+            mods |= bit
+            continue
+        }
+        if key != 0 { return .None }
+        let b: [u8] = p
+        if b.len == 1 && (b[0] >= 97 && b[0] <= 122) { key = b[0].to_u32() - 32 }
+        else if b.len == 1 && (b[0] >= 48 && b[0] <= 57) { key = b[0].to_u32() }
+        else if p == "printscreen" || p == "prtsc" { key = 0x2c }
+        else if p == "pause" { key = 0x13 }
+        else if p == "insert" { key = 0x2d }
+        else if b.len >= 2 && b[0] == 102 {
+            let n = std.num.parse_u64(p[1..p.len()]) ?? 0
+            if n < 1 || n > 24 { return .None }
+            key = 0x6f + n.to_u32()
+        } else { return .None }
+    }
+    let plain = key >= 48 && key <= 90 && key != 0x2c && key != 0x2d
+    if key == 0 || (plain && mods & 11 == 0) { .None } else { .Some(Hotkey { mods, key }) }
+}
+
+@derive(Copy)
+pub struct Moment { year: u32, month: u32, day: u32, hour: u32, minute: u32, second: u32 }
+
+fn two(n: u32) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// Fills `{date}`, `{time}`, `{w}` and `{h}`, and replaces what Windows doesn't allow in a name.
+pub fn file_name(template: str, t: Moment, w: i64, h: i64) -> str {
+    let s = template.replace("{date}", "${t.year}-${two(t.month)}-${two(t.day)}").replace("{time}", "${two(t.hour)}-${two(t.minute)}-${two(t.second)}")
+    s = s.replace("{w}", "$w").replace("{h}", "$h")
+    let out = s
+    for bad in ["\"", "*", "/", ":", "<", ">", "?", "\\", "|", "\t", "\n", "\r"] { out = out.replace(bad, "-") }
+    let name = out.trim()
+    if name.is_empty() { "snip" } else { name }
+}

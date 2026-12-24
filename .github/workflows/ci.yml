@@ -1,0 +1,98 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: "0.0.21"
+  # Plain x86-64, so releases also run on older CPUs.
+  BLOOD_CPU: generic
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Blood
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" -OutFile "$env:RUNNER_TEMP\install.ps1"
+          & "$env:RUNNER_TEMP\install.ps1" -Version $env:BLOOD_VERSION -SkipDoctor
+          "$env:LOCALAPPDATA\Programs\Blood\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Link the static C runtime
+        shell: pwsh
+        run: |
+          # The linker asks for the DLL runtime by name. Handing it the static libraries under
+          # those names makes an exe that needs no Visual C++ package.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $vc = (Get-ChildItem "$vs\VC\Tools\MSVC" | Sort-Object Name | Select-Object -Last 1).FullName
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\Lib"
+          $sdk = (Get-ChildItem $kits -Directory | Where-Object { Test-Path "$($_.FullName)\ucrt\x64\libucrt.lib" } | Sort-Object Name | Select-Object -Last 1).FullName
+          $static = "$env:RUNNER_TEMP\static"
+          New-Item -ItemType Directory $static | Out-Null
+          Copy-Item "$vc\lib\x64\libcmt.lib" "$static\msvcrt.lib"
+          Copy-Item "$vc\lib\x64\libvcruntime.lib" "$static\vcruntime.lib"
+          Copy-Item "$sdk\ucrt\x64\libucrt.lib" "$static\ucrt.lib"
+          "LIB=$static;$sdk\um\x64;$sdk\ucrt\x64;$vc\lib\x64" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - run: blood pkg lock
+      - run: blood check
+      - run: blood test
+      - run: blood build drawblood.main -o drawblood.exe
+
+      - name: Use it on this desktop
+        shell: powershell
+        run: .\tests\windows.ps1 -Exe .\drawblood.exe -Out .\proof
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof
+          path: proof/*.png
+
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p out/drawblood
+          cp README.md LICENSE drawblood.exe out/drawblood/
+          cd out
+          7z a drawblood-windows-x64.zip drawblood
+          rm -r drawblood
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drawblood-windows-x64
+          path: out/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: drawblood-windows-x64
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum drawblood-* > SHA256SUMS.txt
+          # The release page may already exist: whoever made the tag on github.com made both.
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Drawblood ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber drawblood-* SHA256SUMS.txt
