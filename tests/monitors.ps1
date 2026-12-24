@@ -52,6 +52,7 @@ function WaitFor($class, $want = $true, $ms = 4000) {
 }
 # Snips by dragging from one point to another, and returns the clipboard's picture.
 function Drag($name, $x0, $y0, $x1, $y1, $rival = "") {
+  [Windows.Forms.Clipboard]::Clear()
   [void][Hand]::SetCursorPos($x0, $y0); Start-Sleep -Milliseconds 150
   $p = Start-Process $Exe "snip" -PassThru -NoNewWindow; $null = $p.Handle
   Check "$name, overlay opens" (WaitFor "DrawbloodView"); Start-Sleep -Milliseconds 200
