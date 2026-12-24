@@ -60,7 +60,7 @@ fn choose(o: Options) -> Option<(Rect, Shot)> needs { Win } {
     let h = Win.create_window(0x88, wide(VIEW), wide("Drawblood"), 0x80000000, all.x0.to_i32(), all.y0.to_i32(), all.w().to_i32(), all.h().to_i32(), 0, 0, Win.module(.None), 0)
     if h == 0 { return .None }
     // No fade in.
-    let _ = Win.set_window_attribute(h, 3, 1, 4)
+    let _ = Win.set_window_attribute(h, 3, [1], 4)
     let _ = Win.show_window(h, 5)
     raise(h)
     // Esc works even if Windows refuses to give the overlay the keyboard.
@@ -164,7 +164,7 @@ fn bleed(r: Rect) needs { Win } {
     if h == 0 { return }
     let clear = 0x010101u32
     let _ = Win.set_layered(h, clear, 0, 3)
-    let _ = Win.set_window_attribute(h, 3, 1, 4)
+    let _ = Win.set_window_attribute(h, 3, [1], 4)
     let _ = Win.show_window(h, 8)
     let px = Vec.with_capacity<u32>((room.w() * room.h()).to_u64())
     for _ in 0..room.w() * room.h() { px.push(clear) }

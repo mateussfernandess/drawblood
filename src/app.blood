@@ -51,9 +51,9 @@ fn Panel.open(mut p: Panel, title: str) needs { Win, Shell } {
     let _ = Shell.send(p.h, 0x80, 1, small_icon(Win.metric(11)))
     // A dark title bar, black like the rest, with a red line around the window. Windows 10 knows
     // only the first of these.
-    let _ = Win.set_window_attribute(p.h, 20, 1, 4)
-    let _ = Win.set_window_attribute(p.h, 35, BLACK, 4)
-    let _ = Win.set_window_attribute(p.h, 34, 0x3a1fdc, 4)
+    let _ = Win.set_window_attribute(p.h, 20, [1], 4)
+    let _ = Win.set_window_attribute(p.h, 35, [BLACK], 4)
+    let _ = Win.set_window_attribute(p.h, 34, [0x3a1fdc], 4)
     p.fit(true)
     p.born = Win.ticks()
     p.view.age = 0

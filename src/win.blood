@@ -109,7 +109,7 @@ extern service Win {
 
     fn window_attribute(h: u64, which: u32, mut r: RECT, bytes: u32) -> i32 = "DwmGetWindowAttribute"
     fn window_cloaked(h: u64, which: u32, mut r: u32, bytes: u32) -> i32 = "DwmGetWindowAttribute"
-    fn set_window_attribute(h: u64, which: u32, v: u32, bytes: u32) -> i32 = "DwmSetWindowAttribute"
+    fn set_window_attribute(h: u64, which: u32, @ptr v: [u32], bytes: u32) -> i32 = "DwmSetWindowAttribute"
     fn monitor_dpi(m: u64, kind: i32, mut x: u32, mut y: u32) -> i32 = "GetDpiForMonitor"
 }
 
