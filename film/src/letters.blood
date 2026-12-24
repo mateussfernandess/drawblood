@@ -1,0 +1,64 @@
+/// Letters as pools of blood: each one is a few strokes with a round edge.
+namespace film
+
+fn strokes(ch: u8) -> Vec<Vec<(f32, f32)>> {
+    match ch {
+        65 => [[(0.0, 1.0), (0.40, 0.0), (0.60, 0.0), (1.0, 1.0)], [(0.2, 0.68), (0.8, 0.68)]],
+        66 => [[(0.0, 0.0), (0.0, 1.0), (0.6, 1.0), (0.95, 0.88), (1.0, 0.72), (0.88, 0.55), (0.55, 0.48), (0.0, 0.48)], [(0.55, 0.48), (0.85, 0.38), (0.90, 0.20), (0.78, 0.05), (0.5, 0.0), (0.0, 0.0)]],
+        68 => [[(0.0, 0.0), (0.0, 1.0), (0.5, 1.0), (0.86, 0.88), (1.0, 0.66), (1.0, 0.34), (0.86, 0.12), (0.5, 0.0), (0.0, 0.0)]],
+        69 => [[(0.95, 0.0), (0.0, 0.0), (0.0, 1.0), (0.95, 1.0)], [(0.0, 0.48), (0.72, 0.48)]],
+        76 => [[(0.0, 0.0), (0.0, 1.0), (0.92, 1.0)]],
+        79 => [[(0.5, 0.0), (0.12, 0.1), (0.0, 0.34), (0.0, 0.66), (0.12, 0.9), (0.5, 1.0), (0.88, 0.9), (1.0, 0.66), (1.0, 0.34), (0.88, 0.1), (0.5, 0.0)]],
+        80 => [[(0.0, 1.0), (0.0, 0.0), (0.6, 0.0), (0.93, 0.1), (1.0, 0.28), (0.93, 0.47), (0.6, 0.57), (0.0, 0.57)]],
+        82 => [[(0.0, 1.0), (0.0, 0.0), (0.6, 0.0), (0.93, 0.1), (1.0, 0.27), (0.93, 0.44), (0.6, 0.53), (0.0, 0.53)], [(0.5, 0.53), (1.0, 1.0)]],
+        83 => [[(0.95, 0.20), (0.80, 0.05), (0.50, 0.0), (0.20, 0.05), (0.02, 0.20), (0.10, 0.37), (0.50, 0.50), (0.90, 0.63), (0.98, 0.80), (0.80, 0.95), (0.50, 1.0), (0.20, 0.95), (0.05, 0.80)]],
+        84 => [[(0.0, 0.0), (1.0, 0.0)], [(0.5, 0.0), (0.5, 1.0)]],
+        87 => [[(0.0, 0.0), (0.22, 1.0), (0.5, 0.36), (0.78, 1.0), (1.0, 0.0)]],
+        _ => Vec.new<Vec<(f32, f32)>>(),
+    }
+}
+
+struct Seg { ax: f32, ay: f32, dx: f32, dy: f32, len2: f32 }
+
+/// Pours one letter into a box. `r` is half the stroke's thickness, `grow` goes from 0 to 1.
+pub fn pour(mut a: Wall, ch: u8, x: f32, y: f32, w: f32, h: f32, r: f32, grow: f32, wet: f32) {
+    if grow <= 0.0 { return }
+    let segs = Vec.new<Seg>()
+    for line in strokes(ch) {
+        for i in 1..line.len() {
+            let (ax, ay) = line[i - 1]
+            let (bx, by) = line[i]
+            let dx = (bx - ax) * w
+            let dy = (by - ay) * h
+            segs.push(Seg { ax: x + ax * w, ay: y + ay * h, dx, dy, len2: dx * dx + dy * dy })
+        }
+    }
+    // It lands too thick and settles.
+    let thick = r * (grow + 0.55 * std.f32.sin(grow * 3.1415927))
+    let rim = r * 0.95
+    let x0 = std.f32.max(0.0, (x - r * 2.0) / a.ux).to_u64()
+    let x1 = std.num.min(std.f32.max(0.0, (x + w + r * 2.0) / a.ux).to_u64(), a.w)
+    let y0 = std.f32.max(0.0, (y - r * 2.0) / a.uy).to_u64()
+    let y1 = std.num.min(std.f32.max(0.0, (y + h + r * 2.0) / a.uy).to_u64(), a.h)
+    for j in y0..y1 {
+        for i in x0..x1 {
+            let px = (i.to_f32() + 0.5) * a.ux
+            let py = (j.to_f32() + 0.5) * a.uy
+            let best = 1.0e9f32
+            for s in segs {
+                let qx = px - s.ax
+                let qy = py - s.ay
+                let t = std.f32.max(0.0, std.f32.min(1.0, (qx * s.dx + qy * s.dy) / s.len2))
+                let ex = qx - s.dx * t
+                let ey = qy - s.dy * t
+                let d = ex * ex + ey * ey
+                if d < best { best = d }
+            }
+            let ragged = 0.13 * std.f32.sin(px * 0.42 + py * 0.31) + 0.09 * std.f32.sin(py * 0.66 - px * 0.27)
+            let d = std.f32.sqrt(best) - thick * (1.0 + ragged)
+            if d >= 0.0 { continue }
+            let t = 1.0 + d / rim
+            a.raise(j * a.w + i, if t <= 0.0 { rim } else { rim * std.f32.sqrt(1.0 - t * t) }, wet)
+        }
+    }
+}

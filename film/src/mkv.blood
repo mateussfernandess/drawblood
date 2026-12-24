@@ -1,0 +1,105 @@
+/// A small Matroska file: one FFV1 video track and one track of plain 16-bit stereo sound.
+namespace film
+
+fn id(mut out: Vec<u8>, n: u32) {
+    for i in 0..4u32 { let b = (n >> (24 - i * 8)) & 255; if b != 0 || n >> (24 - i * 8) != 0 { out.push(b.to_u8()) } }
+}
+
+fn size(mut out: Vec<u8>, n: u64) {
+    out.push(1)
+    for i in 0..7u64 { out.push(((n >> (48 - i * 8)) & 255).to_u8()) }
+}
+
+fn put(mut out: Vec<u8>, name: u32, body: [u8]) {
+    id(mut out, name)
+    size(mut out, body.len)
+    for b in body { out.push(b) }
+}
+
+fn put_num(mut out: Vec<u8>, name: u32, n: u64) {
+    let b: Vec<u8> = []
+    for i in 0..8u64 { b.push(((n >> (56 - i * 8)) & 255).to_u8()) }
+    put(mut out, name, b)
+}
+
+fn put_float(mut out: Vec<u8>, name: u32, v: f64) { put_num(mut out, name, v.to_bits()) }
+fn put_text(mut out: Vec<u8>, name: u32, s: str) { let b: [u8] = s; put(mut out, name, b) }
+
+/// One block: track, time from the start of its cluster, and the bytes.
+fn block(mut out: Vec<u8>, track: u8, ms: u64, data: [u8]) {
+    id(mut out, 0xa3)
+    size(mut out, data.len + 4)
+    out.push(0x80 | track)
+    out.push((ms >> 8).to_u8())
+    out.push((ms & 255).to_u8())
+    out.push(0x80)
+    for b in data { out.push(b) }
+}
+
+/// `frames` are FFV1 packets, `pcm` is little-endian 16-bit stereo at 48 kHz.
+pub fn matroska(w: u64, h: u64, fps: u64, config: [u8], frames: Vec<Vec<u8>>, pcm: [u8]) -> Vec<u8> {
+    let head: Vec<u8> = []
+    put_num(mut head, 0x4286, 1)
+    put_num(mut head, 0x42f7, 1)
+    put_num(mut head, 0x42f2, 4)
+    put_num(mut head, 0x42f3, 8)
+    put_text(mut head, 0x4282, "matroska")
+    put_num(mut head, 0x4287, 4)
+    put_num(mut head, 0x4285, 2)
+    let info: Vec<u8> = []
+    put_num(mut info, 0x2ad7b1, 1_000_000)
+    put_float(mut info, 0x4489, (frames.len() * 1000 / fps).to_f64())
+    put_text(mut info, 0x4d80, "film.blood")
+    put_text(mut info, 0x5741, "film.blood")
+    let video: Vec<u8> = []
+    put_num(mut video, 0xb0, w)
+    put_num(mut video, 0xba, h)
+    let vt: Vec<u8> = []
+    put_num(mut vt, 0xd7, 1)
+    put_num(mut vt, 0x73c5, 1)
+    put_num(mut vt, 0x83, 1)
+    put_num(mut vt, 0x23e383, 1_000_000_000 / fps)
+    put_text(mut vt, 0x86, "V_FFV1")
+    put(mut vt, 0x63a2, config)
+    put(mut vt, 0xe0, video)
+    let sound: Vec<u8> = []
+    put_float(mut sound, 0xb5, 48000.0)
+    put_num(mut sound, 0x9f, 2)
+    put_num(mut sound, 0x6264, 16)
+    let at: Vec<u8> = []
+    put_num(mut at, 0xd7, 2)
+    put_num(mut at, 0x73c5, 2)
+    put_num(mut at, 0x83, 2)
+    put_text(mut at, 0x86, "A_PCM/INT/LIT")
+    put(mut at, 0xe1, sound)
+    let tracks: Vec<u8> = []
+    put(mut tracks, 0xae, vt)
+    put(mut tracks, 0xae, at)
+    let seg: Vec<u8> = []
+    put(mut seg, 0x1549a966, info)
+    put(mut seg, 0x1654ae6b, tracks)
+    // One cluster per second.
+    let i = 0u64
+    while i < frames.len() {
+        let c: Vec<u8> = []
+        put_num(mut c, 0xe7, i * 1000 / fps)
+        for k in 0..fps {
+            let f = i + k
+            if f >= frames.len() { break }
+            let ms = f * 1000 / fps - i * 1000 / fps
+            block(mut c, 1, ms, frames[f])
+        }
+        // The sound goes in tenths of a second, which are whole milliseconds and whole samples.
+        for k in 0..10u64 {
+            let from = std.num.min((i / fps * 10 + k) * 19200, pcm.len)
+            let to = std.num.min(from + 19200, pcm.len)
+            if to > from { block(mut c, 2, k * 100, pcm[from..to]) }
+        }
+        put(mut seg, 0x1f43b675, c)
+        i += fps
+    }
+    let out: Vec<u8> = []
+    put(mut out, 0x1a45dfa3, head)
+    put(mut out, 0x18538067, seg)
+    out
+}

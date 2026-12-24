@@ -1,0 +1,71 @@
+/// The sound: a machine that wakes up, in D minor.
+namespace film
+
+fn ns(t: f32) -> u64 { (t * 1000.0).to_u64() * 1_000_000 }
+
+fn blow(mut sc: audio.Score, t: f32, midi: f32, vel: f32, long: f32) {
+    sc.boom(audio.BoomSpec { at_ns: ns(t), midi, vel, decay_ms: long, punch: 0.95, grit: 0.6, room: 0.4 })
+}
+
+pub fn sound() -> Vec<u8> {
+    let g = audio.Groove.straight(120.0)
+    let sc = audio.Score.new(g, audio.Key.d_minor(), ns(LENGTH))
+    sc.master_target(-14.0, -1.2)
+    sc.space(1.8, 14.0, 0.55, 1.0)
+    let kit = audio.Rack.braun_kit()
+    let sub = audio.Rack.warm_analog_sub()
+    let glass = audio.Rack.glass_fm_pluck().room(0.6)
+    let keys = audio.Rack.hardware_foley()
+    // Three keys.
+    for i in 0..3u64 {
+        let t = 0.5 + i.to_f32() * 0.5
+        blow(mut sc, t, [26.0f32, 29.0, 33.0][i], 0.75, 260.0)
+        sc.cue_ns(keys, audio.PadRole.FoleyThock, ns(t), 0.0, 0.0, 0.0)
+    }
+    sc.riser_ns(audio.Rack.tension_riser(), ns(1.0), ns(OPEN), -12.0)
+    // The overlay, and the drag over a beat.
+    blow(mut sc, OPEN, 26.0, 1.0, 900.0)
+    sc.drums(kit, audio.PadRole.Kick, 2, 3, "x...x...x...x...", "9...8...9...8...")
+    sc.drums(kit, audio.PadRole.ClosedHat, 2, 3, "..x...x...x...xx", "..7...7...7...75")
+    sc.bass(sub, 2, 3, "1.1..1.31.1..6.5", "8.7..7.78.7..7.7", 1, 8.0)
+    sc.pluck(glass, 2, 3, "1..5..8..5..3.5.", "6..5..7..5..5.6.", 4)
+    sc.riser_ns(audio.Rack.tension_riser(), ns(5.0), ns(UP), -11.0)
+    sc.cue_ns(keys, audio.PadRole.FoleyTick, ns(DOWN), 2.0, 0.0, 0.0)
+    sc.cue_ns(keys, audio.PadRole.FoleyShutter, ns(UP), 4.0, 0.0, 0.0)
+    blow(mut sc, UP, 26.0, 0.9, 700.0)
+    sc.glass(audio.GlassSpec { rack: glass, at_ns: ns(UP), midi: 86.0, vel: 0.4 })
+    // Paste.
+    sc.cue_ns(keys, audio.PadRole.FoleyThock, ns(PASTE), 0.0, 0.0, 0.0)
+    blow(mut sc, PASTE + 0.5, 26.0, 1.0, 1100.0)
+    sc.braam(audio.BraamSpec { at_ns: ns(PASTE + 0.5), dur_ns: ns(1.4), midi: 38.0, vel: 0.6, swell_ms: 80.0, dissonant_st: 0.0 })
+    sc.glass(audio.GlassSpec { rack: glass, at_ns: ns(PASTE + 0.5), midi: 81.0, vel: 0.4 })
+    sc.drums(kit, audio.PadRole.ClosedHat, 5, 5, "........x.x.x.xx", "........6.6.7.78")
+    // Two numbers, two blows.
+    blow(mut sc, FIGURES, 26.0, 1.0, 800.0)
+    blow(mut sc, FIGURES + 1.0, 29.0, 1.0, 800.0)
+    sc.drums(kit, audio.PadRole.Kick, 7, 7, "x...x...x...x.x.", "7...8...8...8.8.")
+    sc.drums(kit, audio.PadRole.ClosedHat, 7, 7, "..x...x...x.xxxx", "..7...7...7.5678")
+    sc.bass(sub, 7, 7, "1.1..1.31.1..6.5", "8.7..7.78.7..7.7", 1, 8.0)
+    sc.riser_ns(audio.Rack.tension_riser(), ns(12.5), ns(NAME), -10.0)
+    // Nine letters.
+    for i in 0..9u64 { blow(mut sc, letter_time(i), [26.0f32, 26.0, 29.0, 26.0, 31.0, 29.0, 33.0, 33.0, 38.0][i], 0.72, 280.0) }
+    blow(mut sc, 16.5, 26.0, 1.0, 1500.0)
+    sc.braam(audio.BraamSpec { at_ns: ns(16.5), dur_ns: ns(2.2), midi: 38.0, vel: 0.8, swell_ms: 100.0, dissonant_st: 0.0 })
+    sc.drums(kit, audio.PadRole.Kick, 10, 10, "x...x...x...x...", "9...8...9...8...")
+    sc.drums(kit, audio.PadRole.Rim, 10, 10, "....x.......x..x", "....8.......8..5")
+    sc.drums(kit, audio.PadRole.ClosedHat, 9, 10, "........x.xxx.x.", "........7.467.6.")
+    sc.bass(sub, 10, 10, "1.1..1.31.1..6.5", "9.7..7.78.7..7.7", 1, 8.0)
+    sc.pluck(glass, 10, 10, "8..5..3..5..8.9.", "7..6..6..6..7.7.", 4)
+    blow(mut sc, LAST + 0.5, 26.0, 0.95, 2200.0)
+    sc.glass(audio.GlassSpec { rack: glass, at_ns: ns(LAST + 0.5), midi: 74.0, vel: 0.40 })
+    sc.glass(audio.GlassSpec { rack: glass, at_ns: ns(LAST + 1.2), midi: 81.0, vel: 0.34 })
+    sc.tail_fade(ns(LENGTH - 1.4))
+    let buf = sc.bounce(audio.KitBank.empty())
+    let out = Vec.with_capacity<u8>(buf.samples.len() * 2)
+    for s in buf.samples {
+        let v = (std.f32.max(-1.0, std.f32.min(1.0, s)) * 32767.0).to_i32().to_u32()
+        out.push((v & 255).to_u8())
+        out.push(((v >> 8) & 255).to_u8())
+    }
+    out
+}

@@ -12,6 +12,12 @@
 
 <img src="docs/assets/demo.gif" alt="Dragging a selection with Drawblood" width="100%">
 
+<div align="center">
+
+**[▶ Watch the film](docs/drawblood.mp4)**, 23 seconds, with sound. [A Blood program](film/src/story.blood) drew it and played it.
+
+</div>
+
 Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>D</kbd>, drag, let go. The picture is on your clipboard. No toast, no editor, no file you didn't ask for.
 
 ## Install
@@ -86,6 +92,19 @@ GitHub can't say it yet, so we will.
 blood test     # the drawing, shortcuts and file names
 blood check    # types and ownership
 ```
+
+### The film
+
+[`film/`](film) is a program too. It draws 1,380 frames on a made-up desktop, and the overlay in them comes from the same `draw` the tool calls. The music is written with Blood's `audio` package and the picture is encoded with its `ffv1` package.
+
+```sh
+blood build film.main -o film-maker
+./film-maker drawblood.mkv
+```
+
+The result is lossless and 470 MB, so FFmpeg squeezed it into the MP4 above. That is the only step that isn't Blood.
+
+### Known limits
 
 It has been tried on one monitor only. If your second one misbehaves, please [open an issue](https://github.com/mateussfernandess/drawblood/issues). Blood is early pre-alpha, so expect this to need changes when the language moves.
 

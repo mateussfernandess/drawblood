@@ -1,0 +1,148 @@
+/// Blood on a wall: heights, light from the top left, a few inks and an ordered dither. It comes
+/// from Splatter, https://github.com/mateussfernandess/splatter
+namespace film
+
+/// Darkest to brightest. Index 0 is the bare wall.
+pub const INKS: [u32; 8] = [0x0a0a0a, 0x2b070d, 0x560c18, 0x8f1426, 0xdc1f3a, 0xff5a70, 0xffb3bd, 0xfff4f2]
+
+const BAYER: [f32; 16] = [
+    0.03, 0.53, 0.16, 0.66, 0.78, 0.28, 0.91, 0.41, 0.22, 0.72, 0.09, 0.59, 0.97, 0.47, 0.84, 0.34,
+]
+
+/// Heights in wall units and how wet each spot is. One wall unit is 1% of the wall's height.
+pub struct Wall {
+    w: u64,
+    h: u64,
+    /// Size of one pixel in wall units. Terminal quadrants are half as wide as they are tall.
+    ux: f32,
+    uy: f32,
+    z: Vec<f32>,
+    wet: Vec<f32>,
+    ink: Vec<u8>,
+}
+
+/// `aspect` is a pixel's width divided by its height.
+pub fn Wall.new(w: u64, h: u64, aspect: f32) -> Wall {
+    let uy = 100.0 / std.num.max(h, 1).to_f32()
+    let z = Vec.with_capacity<f32>(w * h)
+    let wet = Vec.with_capacity<f32>(w * h)
+    let ink = Vec.with_capacity<u8>(w * h)
+    for _ in 0..w * h { z.push(0.0); wet.push(0.0); ink.push(0) }
+    Wall { w, h, ux: uy * aspect, uy, z, wet, ink }
+}
+
+pub fn Wall.width(a: Wall) -> f32 { a.w.to_f32() * a.ux }
+
+pub fn Wall.wipe(mut a: Wall) {
+    for x in mut a.z { x = 0.0 }
+    for x in mut a.wet { x = 0.0 }
+}
+
+/// Pixel range covering `lo..hi` wall units, cut to `n` pixels.
+fn span(lo: f32, hi: f32, unit: f32, n: u64) -> (u64, u64) {
+    let a = std.f32.floor(lo / unit)
+    let b = std.f32.floor(hi / unit) + 2.0
+    let from = if a < 0.0 { 0u64 } else { std.num.min(a.to_u64(), n) }
+    let to = if b < 0.0 { 0u64 } else { std.num.min(b.to_u64(), n) }
+    (from, std.num.max(from, to))
+}
+
+pub fn Wall.raise(mut a: Wall, i: u64, z: f32, wet: f32) {
+    if z > a.z[i] { a.z[i] = z; a.wet[i] = wet }
+}
+
+/// A round drop at `cx`, `cy`.
+pub fn Wall.drop(mut a: Wall, cx: f32, cy: f32, r: f32, wet: f32) {
+    if r <= 0.05 { return }
+    let (x0, x1) = span(cx - r, cx + r, a.ux, a.w)
+    let (y0, y1) = span(cy - r, cy + r, a.uy, a.h)
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let dx = (x.to_f32() + 0.5) * a.ux - cx
+            let dy = (y.to_f32() + 0.5) * a.uy - cy
+            let t = (dx * dx + dy * dy) / (r * r)
+            if t < 1.0 { a.raise(y * a.w + x, r * std.f32.sqrt(1.0 - t), wet) }
+        }
+    }
+}
+
+/// A run of blood going down from `cx`, `cy`, thin in the middle and heavy at the tip.
+pub fn Wall.drip(mut a: Wall, cx: f32, cy: f32, len: f32, r: f32, wet: f32) {
+    if len <= 0.1 { return }
+    let (x0, x1) = span(cx - r * 1.6, cx + r * 1.6, a.ux, a.w)
+    let (y0, y1) = span(cy, cy + len, a.uy, a.h)
+    for y in y0..y1 {
+        let py = (y.to_f32() + 0.5) * a.uy
+        let k = (py - cy) / len
+        if k < 0.0 || k > 1.0 { continue }
+        let half = r * (1.0 - 0.45 * std.f32.sin(k * 3.1415927))
+        for x in x0..x1 {
+            let dx = ((x.to_f32() + 0.5) * a.ux - cx) / half
+            let t = dx * dx
+            if t < 1.0 { a.raise(y * a.w + x, half * std.f32.sqrt(1.0 - t), wet) }
+        }
+    }
+    a.drop(cx, cy + len, r * 1.35, wet)
+}
+
+/// Lights the heights from the top left and picks an ink for every pixel.
+pub fn Wall.develop(mut a: Wall) {
+    for y in 0..a.h {
+        for x in 0..a.w {
+            let i = y * a.w + x
+            let z = a.z[i]
+            if z <= 0.0 { a.ink[i] = 0; continue }
+            let l = if x > 0 { a.z[i - 1] } else { z }
+            let r = if x + 1 < a.w { a.z[i + 1] } else { z }
+            let u = if y > 0 { a.z[i - a.w] } else { z }
+            let d = if y + 1 < a.h { a.z[i + a.w] } else { z }
+            let nx = (l - r) / (2.0 * a.ux)
+            let ny = (u - d) / (2.0 * a.uy)
+            let len = std.f32.sqrt(nx * nx + ny * ny + 1.0)
+            let wet = a.wet[i]
+            let diffuse = (nx * -0.50 + ny * -0.60 + 0.62) / len
+            if diffuse < 0.0 { diffuse = 0.0 }
+            let shine = (nx * -0.28 + ny * -0.34 + 0.90) / len
+            let glint = if shine > 0.0 { std.f32.pow(shine, 42.0) } else { 0.0 }
+            let edge = 1.0 / len
+            // 4.0 is full blood red: wet blood goes past it, dry blood stays under it.
+            let light = 0.7 + diffuse * (2.0 + 2.9 * wet) + edge * 0.5 + glint * 2.4 * wet * wet
+            if light > 6.99 { light = 6.99 }
+            let base = std.f32.floor(light)
+            let up = light - base > BAYER[(y % 4) * 4 + x % 4]
+            a.ink[i] = (base.to_u64() + if up { 1u64 } else { 0u64 }).to_u8()
+        }
+    }
+}
+
+/// `a` moving to `b` as `k` goes from 0 to 1.
+pub fn mix_ink(a: u32, b: u32, k: f32) -> u32 {
+    let out = 0u32
+    for i in 0..3u32 {
+        let x = ((a >> (i * 8)) & 255).to_f32()
+        let y = ((b >> (i * 8)) & 255).to_f32()
+        out |= (x + (y - x) * k).to_u32() << (i * 8)
+    }
+    out
+}
+
+/// A fast, stable hash (FNV-1a): the same path always bleeds the same way.
+@overflow(wrap)
+pub fn hash_of(s: str) -> u64 {
+    let b: [u8] = s
+    let h = 0xcbf2_9ce4_8422_2325u64
+    for x in b { h = (h ^ x.to_u64()) * 0x0000_0100_0000_01b3u64 }
+    h = h ^ (h >> 32)
+    h = h * 0xd6e8_feb8_6659_fd93u64
+    h ^ (h >> 32)
+}
+
+/// The next number from `s`, from 0 up to 1.
+@overflow(wrap)
+pub fn roll(mut s: u64) -> f32 {
+    s = s + 0x9e37_79b9_7f4a_7c15u64
+    let z = (s ^ (s >> 30)) * 0xbf58_476d_1ce4_e5b9u64
+    z = (z ^ (z >> 27)) * 0x94d0_49bb_1331_11ebu64
+    z = z ^ (z >> 31)
+    (z >> 40).to_f32() / 16777216.0
+}

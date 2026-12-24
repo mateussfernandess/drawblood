@@ -1,0 +1,89 @@
+/// A made-up desktop to photograph, drawn into the same kind of picture the tool captures.
+namespace film
+
+pub fn blank(w: i64, h: i64, c: u32) -> drawblood.Shot {
+    let px = Vec.with_capacity<u32>((w * h).to_u64())
+    for _ in 0..w * h { px.push(c) }
+    drawblood.Shot { w, h, px }
+}
+
+pub fn box(mut s: drawblood.Shot, x: i64, y: i64, w: i64, h: i64, c: u32) {
+    for j in std.num.max(y, 0)..std.num.min(y + h, s.h) {
+        for i in std.num.max(x, 0)..std.num.min(x + w, s.w) { s.px[(j * s.w + i).to_u64()] = c }
+    }
+}
+
+pub fn text(mut s: drawblood.Shot, x: i64, y: i64, k: i64, t: str, c: u32) {
+    let b: [u8] = t
+    for i in 0..b.len {
+        for gy in 0..7u64 { for gx in 0..5u64 {
+            if dot_at(b[i], gx, gy) { box(mut s, x + (i.to_i64() * 6 + gx.to_i64()) * k, y + gy.to_i64() * k, k, k, c) }
+        } }
+    }
+}
+
+/// Pastes `a` into `s`.
+pub fn lay(mut s: drawblood.Shot, a: drawblood.Shot, x: i64, y: i64) {
+    for j in 0..a.h { for i in 0..a.w {
+        if x + i >= 0 && x + i < s.w && y + j >= 0 && y + j < s.h { s.px[((y + j) * s.w + x + i).to_u64()] = a.px[(j * a.w + i).to_u64()] }
+    } }
+}
+
+fn window(mut s: drawblood.Shot, x: i64, y: i64, w: i64, h: i64, title: str) {
+    box(mut s, x + 10, y + 12, w, h, 0x060608)
+    box(mut s, x - 1, y - 1, w + 2, h + 2, 0x33333a)
+    box(mut s, x, y, w, h, 0x101013)
+    box(mut s, x, y, w, 30, 0x1b1b20)
+    text(mut s, x + 12, y + 8, 2, title, 0x8a8a8a)
+    for i in 0..3i64 { box(mut s, x + w - 22 - i * 20, y + 11, 9, 9, 0x45454d) }
+}
+
+const CODE: [str; 12] = [
+    "/// Every program starts somewhere.", "namespace hello", "", "pub struct Drop { size: f32 }", "",
+    "pub fn fall(mut d: Drop) -> f32 {", "    d.size = d.size * 1.12", "    d.size", "}", "", "test \"it falls\" {", "    assert fall(Drop { size: 1.0 }) > 1.0",
+]
+
+pub fn desktop() -> drawblood.Shot {
+    let s = blank(W.to_i64(), H.to_i64(), 0x141418)
+    // A wallpaper of soft diagonal bands.
+    for y in 0..s.h { for x in 0..s.w {
+        let v = std.f32.sin((x + y * 2).to_f32() * 0.0045) * 9.0 + 24.0 + ((x * 7 + y * 13) % 5).to_f32() * 0.4
+        let n = v.to_u32()
+        s.px[(y * s.w + x).to_u64()] = (n << 16) | (n << 8) | (n + 5)
+    } }
+    window(mut s, 70, 60, 660, 420, "hello.blood")
+    for i in 0..CODE.len {
+        let hot = CODE[i].starts_with("pub") || CODE[i].starts_with("test") || CODE[i].starts_with("name")
+        text(mut s, 96, 112 + i.to_i64() * 28, 2, CODE[i], if i == 0 { 0x666670 } else if hot { 0xff8a98 } else { 0xcfcfd6 })
+    }
+    window(mut s, 600, 230, 600, 390, "launch day.png")
+    text(mut s, 630, 280, 3, "STARS", 0xe6e6ea)
+    let bars: [(i64, u32); 7] = [(24, 0x3b82f6), (38, 0x22c55e), (62, 0xeab308), (84, 0xf97316), (130, 0xec4899), (188, 0xa855f7), (236, 0x06b6d4)]
+    for i in 0..7u64 { let (h, c) = bars[i]; box(mut s, 636 + i.to_i64() * 76, 584 - h, 52, h, c) }
+    box(mut s, 626, 584, 546, 2, 0x55555e)
+    box(mut s, 0, 684, s.w, 36, 0x0c0c0f)
+    for i in 0..6i64 { box(mut s, 24 + i * 40, 692, 20, 20, if i == 2 { 0xdc1f3a } else { 0x3a3a42 }) }
+    s
+}
+
+/// The window the snip gets pasted into.
+pub fn chat(snip: drawblood.Shot, show: bool) -> drawblood.Shot {
+    let s = blank(W.to_i64(), H.to_i64(), 0x101013)
+    box(mut s, 0, 0, 230, s.h, 0x0b0b0d)
+    let rooms: [str; 5] = ["# general", "# launch", "# bugs", "# blood", "# memes"]
+    for i in 0..5u64 { text(mut s, 28, 96 + i.to_i64() * 40, 2, rooms[i], if i == 1 { 0xf2f2f2 } else { 0x5c5c5c }) }
+    text(mut s, 28, 36, 3, "TEAM", 0xe6e6ea)
+    box(mut s, 230, 0, s.w - 230, 64, 0x15151a)
+    text(mut s, 262, 24, 3, "# launch", 0xf2f2f2)
+    box(mut s, 262, 96, 36, 36, 0x3b82f6)
+    text(mut s, 314, 98, 2, "ana", 0xe6e6ea)
+    text(mut s, 314, 120, 2, "how is it going?", 0x9a9aa2)
+    if show {
+        box(mut s, 262, 164, 36, 36, 0xdc1f3a)
+        text(mut s, 314, 166, 2, "you", 0xe6e6ea)
+        lay(mut s, snip, 314, 192)
+    }
+    box(mut s, 254, 650, s.w - 284, 46, 0x1b1b20)
+    text(mut s, 274, 666, 2, "Message # launch", 0x5c5c5c)
+    s
+}

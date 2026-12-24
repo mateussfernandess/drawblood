@@ -1,0 +1,213 @@
+/// The film, bar by bar. 120 beats a minute: a beat is half a second and a bar is two.
+namespace film
+
+pub const FPS: u64 = 60
+pub const LENGTH: f32 = 23.0
+
+pub const OPEN: f32 = 2.0
+pub const DOWN: f32 = 3.5
+pub const UP: f32 = 7.0
+pub const PASTE: f32 = 8.0
+pub const FIGURES: f32 = 11.0
+pub const NAME: f32 = 14.0
+pub const TAG: f32 = 17.0
+pub const LAST: f32 = 19.5
+
+const WORD: str = "DRAWBLOOD"
+
+/// When letter `i` of the name lands.
+pub fn letter_time(i: u64) -> f32 { NAME + i.to_f32() * 0.25 }
+
+fn clamp01(v: f32) -> f32 { std.f32.max(0.0, std.f32.min(1.0, v)) }
+fn ramp(t: f32, from: f32, long: f32) -> f32 { clamp01((t - from) / long) }
+fn ease(k: f32) -> f32 { k * k * (3.0 - 2.0 * k) }
+fn typed(t: f32, from: f32) -> u64 { std.f32.max(0.0, (t - from) * 40.0).to_u64() }
+
+fn shake(since: f32, force: f32) -> (i64, i64) {
+    if since < 0.0 || since > 0.5 { return (0, 0) }
+    let k = force * std.f32.exp(-since * 9.0)
+    ((k * std.f32.sin(since * 95.0) * 4.0).to_i64(), (k * std.f32.cos(since * 80.0) * 4.0).to_i64())
+}
+
+fn hang(mut p: Picture, a: Wall, dx: i64, dy: i64, light: f32) {
+    for y in 0..a.h { for x in 0..a.w {
+        let ink = a.ink[y * a.w + x].to_u64()
+        if ink == 0 { continue }
+        let s = if ink >= 4 { 4i64 } else { 3 }
+        p.fill((x * 4).to_i64() + dx, (y * 4).to_i64() + dy, s, s, INKS[ink], light, [0.0f32, 0.0, 0.04, 0.12, 0.42, 0.62, 0.75, 0.9][ink])
+    } }
+}
+
+/// Puts a screen in the picture. What the overlay paints red glows.
+fn project(mut p: Picture, s: [u32], light: f32, dx: i64 = 0, dy: i64 = 0) {
+    for y in 0..H {
+        for x in 0..W {
+            let i = x.to_i64() - dx
+            let j = y.to_i64() - dy
+            if i < 0 || j < 0 || i >= W.to_i64() || j >= H.to_i64() { continue }
+            let c = s[(j * W.to_i64() + i).to_u64()]
+            let k = (y * W + x) * 3
+            p.px[k] = part(c, 16) * light
+            p.px[k + 1] = part(c, 8) * light
+            p.px[k + 2] = part(c, 0) * light
+            if c == 0xdc1f3a || c == 0xff5a70 { p.glow[y / 4 * (W / 4) + x / 4] += 0.030 * light }
+        }
+    }
+}
+
+/// Where the mouse is.
+fn mouse_at(t: f32) -> (i64, i64) {
+    let points: [(f32, f32, f32); 6] = [(2.0, 420.0, 610.0), (3.3, 616.0, 268.0), (3.6, 616.0, 268.0), (5.1, 960.0, 470.0), (5.5, 960.0, 470.0), (6.5, 1184.0, 604.0)]
+    let (_, lx, ly) = points[5]
+    let x = lx
+    let y = ly
+    for i in 1..6u64 {
+        let (t0, x0, y0) = points[i - 1]
+        let (t1, x1, y1) = points[i]
+        if t < t1 { let k = ease(ramp(t, t0, t1 - t0)); x = x0 + (x1 - x0) * k; y = y0 + (y1 - y0) * k; break }
+    }
+    (x.to_i64(), y.to_i64())
+}
+
+/// What the tool would show at `t`, drawn by the tool itself.
+fn look(t: f32) -> drawblood.Look {
+    let (x, y) = mouse_at(t)
+    if t < DOWN { return drawblood.Look { x, y, pick: drawblood.Rect { x0: 70, y0: 60, x1: 730, y1: 480 }, dragging: false, loupe: true, label: true } }
+    let (ax, ay) = mouse_at(DOWN)
+    drawblood.Look { x, y, pick: drawblood.dragged(ax, ay, x, y), dragging: true, age: ((t - DOWN) * 1000.0).to_i64() }
+}
+
+fn cross(mut p: Picture, x: i64, y: i64) {
+    p.fill(x - 11, y - 1, 23, 3, 0x000000)
+    p.fill(x - 1, y - 11, 3, 23, 0x000000)
+    p.fill(x - 10, y, 21, 1, 0xffffff)
+    p.fill(x, y - 10, 1, 21, 0xffffff)
+}
+
+/// A keyboard key. `since` is how long ago it was pressed.
+fn key(mut p: Picture, cx: i64, cy: i64, w: i64, name: str, since: f32) {
+    let sink = if since >= 0.0 { 12 - (12.0 * clamp01(since * 3.0 - 0.6)).to_i64() } else { 0 }
+    let hot = since >= 0.0
+    let x = cx - w / 2
+    let y = cy - 90
+    p.fill(x - 4, y + 20, w + 8, 172, 0x1c060b)
+    p.fill(x, y + sink, w, 164, if hot { 0xdc1f3a } else { 0x2a2a30 }, 1.0, if hot { 0.55 } else { 0.0 })
+    p.fill(x, y + sink, w, 5, if hot { 0xff5a70 } else { 0x45454d }, 1.0, if hot { 0.6 } else { 0.0 })
+    let b: [u8] = name
+    let k = 10i64
+    let left = cx - (b.len.to_i64() * 6 - 1) * k / 2
+    for i in 0..b.len { for gy in 0..7u64 { for gx in 0..5u64 {
+        if dot_at(b[i], gx, gy) { p.fill(left + (i.to_i64() * 6 + gx.to_i64()) * k, y + sink + 46 + gy.to_i64() * k, k, k, if hot { 0x0a0a0a } else { 0x8a8a8a }) }
+    } } }
+}
+
+/// One big word at the bottom.
+fn word(mut p: Picture, s: str, since: f32, cx: i64 = 640) {
+    let y = 596 + (60.0 * std.f32.exp(-std.f32.max(since, 0.0) * 16.0)).to_i64()
+    p.caption(cx, y, 9, s)
+}
+
+fn name(mut p: Picture, t: f32, light: f32) {
+    let a = Wall.new(W / 4, H / 4, 1.0)
+    let b: [u8] = WORD
+    let pitch = 160.0 / b.len.to_f32()
+    let left = (a.width() - 160.0) / 2.0 + pitch * 0.17
+    let knock = (0i64, 0i64)
+    for i in 0..b.len {
+        let since = t - letter_time(i)
+        if since < 0.0 { continue }
+        let x = left + i.to_f32() * pitch
+        pour(mut a, b[i], x, 24.0, pitch * 0.66, 36.0, 3.0, clamp01(since * 8.0), 0.80 + 0.20 * std.f32.exp(-since * 1.5))
+        let s = hash_of("letter $i")
+        for _ in 0..9 {
+            let turn = roll(mut s) * 6.2831855
+            let far = (9.0 + roll(mut s) * 17.0) * clamp01(since * 6.0)
+            let size = 0.35 + roll(mut s) * 0.75
+            a.drop(x + pitch * 0.33 + std.f32.cos(turn) * far, 42.0 + std.f32.sin(turn) * far * 1.25, size, 0.8)
+        }
+        for _ in 0..2 {
+            let at = roll(mut s)
+            let long = (4.0 + roll(mut s) * roll(mut s) * 26.0) * clamp01((since - 0.25) * 0.55)
+            a.drip(x + at * pitch * 0.62, 59.0, long, 0.75 + roll(mut s) * 0.7, 0.9)
+        }
+        if since < 0.5 { knock = shake(since, 1.6) }
+    }
+    a.develop()
+    let (dx, dy) = knock
+    hang(mut p, a, dx / 4 * 4, dy / 4 * 4, light)
+}
+
+pub fn frame(n: u64) -> Vec<u8> {
+    let t = n.to_f32() / FPS.to_f32()
+    let p = Picture.new()
+    let mid = (W / 2).to_i64()
+    let fade = ramp(t, 0.0, 0.2) * (1.0 - ramp(t, LENGTH - 0.7, 0.6))
+    if t < OPEN {
+        key(mut p, 330, 340, 330, "CTRL", t - 0.5)
+        key(mut p, 690, 340, 260, "ALT", t - 1.0)
+        key(mut p, 960, 340, 170, "D", t - 1.5)
+        word(mut p, "*PRESS*", t - 0.2)
+    } else if t < PASTE {
+        let s = desktop()
+        let (x, y) = mouse_at(t)
+        if t < UP {
+            let d = drawblood.draw(s, look(t), s.bounds())
+            project(mut p, d.px, 1.0)
+            cross(mut p, x, y)
+            if t > DOWN && t < DOWN + 1.7 { word(mut p, "*DRAG*", t - DOWN, 330) }
+        } else {
+            // The frame stays for a moment and lets go.
+            let since = t - UP
+            let l = look(UP)
+            l.loupe = false
+            l.label = false
+            l.age = 1000
+            let d = drawblood.draw(s, l, s.bounds())
+            project(mut p, s.px, 1.0)
+            let gone = clamp01(since * 2.2)
+            for r in drawblood.marks(l, s.bounds()) {
+                let cut = r.cut(s.bounds())
+                for j in cut.y0..cut.y1 { for i in cut.x0..cut.x1 {
+                    let c = d.px[(j * s.w + i).to_u64()]
+                    if c == 0xdc1f3a { p.fill(i, j + (gone * gone * 90.0).to_i64(), 1, 1, c, 1.0 - gone, 0.4) }
+                } }
+            }
+            p.fill(l.pick.x0, l.pick.y0, l.pick.w(), l.pick.h(), 0xffffff, 0.75 * std.f32.exp(-since * 14.0), 0.5)
+            word(mut p, "*LET GO*", since, 330)
+        }
+        // The overlay opens in one blink.
+        let blink = std.f32.exp(-(t - OPEN) * 14.0)
+        if blink > 0.02 { p.fill(0, 0, W.to_i64(), H.to_i64(), 0xdc1f3a, blink * 0.7, 0.2) }
+    } else if t < FIGURES {
+        let s = desktop()
+        let snip = s.crop(look(UP).pick)
+        let since = t - PASTE - 0.5
+        let c = chat(snip, since >= 0.0)
+        let (dx, dy) = shake(since, 3.0)
+        project(mut p, c.px, 1.0, dx, dy)
+        if since >= 0.0 { p.fill(314, 192, snip.w, snip.h, 0xffffff, 0.8 * std.f32.exp(-since * 9.0), 0.4) }
+        word(mut p, "*PASTE*", t - PASTE - 0.5 + 0.12, 1040)
+    } else if t < NAME {
+        let one = t - FIGURES
+        let two = t - FIGURES - 1.0
+        p.caption(mid - 310, 240, 15, "*47 MS*")
+        p.caption(mid - 310, 410, 4, "SHORTCUT TO OVERLAY", typed(t, FIGURES + 0.15))
+        if two >= 0.0 {
+            p.caption(mid + 310, 240, 15, "*9 MS*")
+            p.caption(mid + 310, 410, 4, "LET GO TO CLIPBOARD", typed(t, FIGURES + 1.15))
+        }
+        p.caption(mid, 600, 3, "measured on GitHub's Windows machine, by the test in the repo", typed(t, FIGURES + 1.5) * 2)
+        let hit = if two >= 0.0 { two } else { one }
+        p.fill(0, 0, W.to_i64(), H.to_i64(), 0xdc1f3a, 0.35 * std.f32.exp(-hit * 16.0), 0.1)
+    } else {
+        name(mut p, t, 1.0 - ramp(t, LAST, 0.5) * 0.35)
+        if t < LAST {
+            if t > TAG { p.caption(mid, 600, 4, "A *SNIPPING TOOL* FOR WINDOWS. ONE SMALL EXE.", typed(t, TAG)) }
+        } else {
+            p.shade(556, 130, 0.72)
+            p.caption(mid, 580, 4, "EVERY PIXEL AND NOTE OF THIS VIDEO: *BLOOD*", typed(t, LAST))
+            p.caption(mid, 640, 4, "github.com/mateussfernandess/drawblood", typed(t, LAST + 1.2))
+        }
+    }
+    p.develop(fade)
+}
