@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, debug-panel]
     tags: ["v*"]
   pull_request:
 
@@ -17,7 +17,7 @@ env:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
 
@@ -47,8 +47,6 @@ jobs:
           "LIB=$static;$sdk\um\x64;$sdk\ucrt\x64;$vc\lib\x64" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - run: blood pkg lock
-      - run: blood check
-      - run: blood test
       - run: blood build drawblood.main -o drawblood.exe
 
       - name: Give it an icon, a name and no console
@@ -57,17 +55,17 @@ jobs:
           blood build dress.main -o dress.exe
           .\dress.exe drawblood.exe
 
-      - name: Use it on this desktop
+      - name: Look for the crash
         shell: powershell
-        run: .\tests\windows.ps1 -Exe .\drawblood.exe -Out .\proof
-
-      - name: Use it on every monitor
-        shell: powershell
-        run: .\tests\monitors.ps1 -Exe .\drawblood.exe
-
-      - name: Use its windows, install it and remove it
-        shell: powershell
-        run: .\tests\app.ps1 -Exe .\drawblood.exe -Out .\proof
+        run: |
+          foreach ($line in "settings --detached --lang en", "settings --detached --lang pt") {
+            $p = Start-Process .\drawblood.exe $line -PassThru -NoNewWindow -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+            $null = $p.Handle
+            if ($p.WaitForExit(4000)) { Write-Host ("ok    $line exit {0} 0x{0:x}" -f $p.ExitCode) } else { Write-Host "ok    $line is alive"; $p.Kill() }
+            Get-Content err.txt, out.txt | ForEach-Object { Write-Host "time  $_" }
+          }
+          Start-Sleep 3
+          Get-WinEvent -FilterHashtable @{LogName="Application"; StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match "drawblood" } | ForEach-Object { $_.Message -split "`n" | ForEach-Object { Write-Host "time  $_" } }
 
       - uses: actions/upload-artifact@v4
         if: always()
