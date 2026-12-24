@@ -22,7 +22,9 @@ Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>D</kbd>, drag, let go. The picture is 
 
 ## Install
 
-Download the zip from [Releases](https://github.com/mateussfernandess/drawblood/releases) and run `drawblood.exe`. It needs 64-bit Windows 10 or 11 and nothing else. The exe isn't signed, so Windows may warn you the first time.
+Download the zip from [Releases](https://github.com/mateussfernandess/drawblood/releases), open `drawblood.exe` and choose **Install**. It goes in your Start menu and opens with Windows. It's for your user only, so it asks for no administrator. **Just use it now** installs nothing.
+
+It needs 64-bit Windows 10 or 11 and nothing else. The exe isn't signed, so Windows may warn you the first time. To remove it: Windows Settings, Apps, Installed apps.
 
 Or build it on Windows, with [Blood](https://github.com/anomalyco/blood#get-started) 0.0.21:
 
@@ -31,17 +33,19 @@ git clone https://github.com/mateussfernandess/drawblood
 cd drawblood
 blood pkg lock
 blood build drawblood.main -o drawblood.exe
+blood build dress.main -o dress.exe
+.\dress.exe drawblood.exe
 ```
+
+The last step gives it the icon and takes the console away.
 
 ## Use it
 
-```
-drawblood          wait for ctrl+alt+d in the background
-drawblood snip     snip once and exit
-drawblood stop     stop waiting
-```
+Drawblood waits next to the clock. Click the drop to snip, or right-click it for the menu.
 
-To have it ready after every restart, put a shortcut to `drawblood.exe` in the folder that opens with <kbd>Win</kbd> <kbd>R</kbd>, `shell:startup`.
+
+
+The windows are in English, or in Portuguese if Windows is.
 
 | While snipping | |
 |---|---|
@@ -52,6 +56,19 @@ To have it ready after every restart, put a shortcut to `drawblood.exe` in the f
 | <kbd>Enter</kbd> | Take what is outlined |
 | <kbd>Esc</kbd> or right click | Cancel |
 
+### From a terminal
+
+```
+drawblood            wait next to the clock; if it's already there, snip
+drawblood settings   open the settings
+drawblood snip       snip once and exit
+drawblood grab --rect 0,0,800,600 --save .
+drawblood stop       stop waiting
+drawblood install    and uninstall
+```
+
+`drawblood` remembers these options. The others use them once.
+
 | Option | |
 |---|---|
 | `--hotkey win+shift+x` | Another shortcut. If it's taken, Drawblood says so |
@@ -61,8 +78,9 @@ To have it ready after every restart, put a shortcut to `drawblood.exe` in the f
 | `--pointer` | Include the mouse pointer |
 | `--dim` | Darken what is outside the selection |
 | `--no-loupe` | Hide the magnifier |
+| `--lang en` | Language of the windows, `en` or `pt` |
 
-There is one more command, for scripts: `drawblood grab --rect 0,0,800,600 --save .`
+It isn't a console program, so a terminal doesn't wait for it. In a script, `drawblood grab ... | Out-Null` does.
 
 ## Why another one
 
@@ -83,13 +101,15 @@ What the built-in tool does and this one doesn't: text recognition, drawing on t
 
 GitHub can't say it yet, so we will.
 
-- [`win.blood`](src/win.blood) declares the Win32 functions and structures, and that's the whole bridge.
-- **Windows never calls back into Blood.** A window normally needs a procedure for Windows to call. Drawblood registers Windows' own `DefWindowProcW` and reads everything from the message queue instead.
+- [`win.blood`](src/win.blood) and [`shell.blood`](src/shell.blood) declare the Win32 functions and structures, and that's the whole bridge. The folder picker and the Start menu shortcut are COM objects, called through their tables.
+- **Windows calls back into Blood in one place**, [a few lines long](src/app.blood). It puts the message in the queue and returns. The overlay doesn't need even that: it uses Windows' own `DefWindowProcW`.
+- [`panel.blood`](src/panel.blood) draws the settings the same way the overlay is drawn. Windows only writes the words.
+- [`icon.blood`](src/icon.blood) is the icon, as a formula. [`dress`](dress/src/main.blood) draws it in nine sizes and writes it into the exe, with no resource compiler.
 - [`stage.blood`](src/stage.blood) draws the overlay, pixel by pixel, with no Windows in it. That's why the drips and the drop-shaped loupe have tests that run anywhere.
-- CI [uses it on a real desktop](tests/windows.ps1), with a real mouse and keyboard, and compares every snip with the screen.
+- CI [uses it on a real desktop](tests/windows.ps1), with a real mouse and keyboard, and compares every snip with the screen. It also [clicks through the settings, installs and removes it](tests/app.ps1).
 
 ```sh
-blood test     # the drawing, shortcuts and file names
+blood test     # the drawing, settings, shortcuts and file names
 blood check    # types and ownership
 ```
 
@@ -105,6 +125,8 @@ blood build film.main -o film-maker
 The result is lossless and 470 MB, so FFmpeg squeezed it into the MP4 above. That is the only step that isn't Blood.
 
 ### Known limits
+
+The settings window works with the keyboard, but it draws its own switches, so screen readers can't read them yet. Every option is also in the terminal.
 
 It has been tried on one desktop with three monitors, one of them vertical and one at another scale ([the test](tests/monitors.ps1)). If yours misbehave, please [open an issue](https://github.com/mateussfernandess/drawblood/issues). Blood is early pre-alpha, so expect this to need changes when the language moves.
 

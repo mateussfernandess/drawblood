@@ -120,7 +120,9 @@ try {
   }
   & $Exe | Write-Host
   Check "running it again snips" (WaitFor "DrawbloodView"); Start-Sleep -Milliseconds 100; [Hand]::Key(27); [void](WaitFor "DrawbloodView" $false)
-  & $Exe stop | Write-Host
+  & $Exe | Write-Host; [void](WaitFor "DrawbloodView"); & $Exe stop | Write-Host
+  Check "stop ends it, even in the middle of a snip" ((WaitFor "DrawbloodHome" $false) -and (WaitFor "DrawbloodView" $false))
+  & $Exe | Write-Host; [void](WaitFor "DrawbloodHome"); & $Exe stop | Write-Host
   Check "stop ends it" (WaitFor "DrawbloodHome" $false)
   & $Exe --hotkey d | Write-Host; Check "a bare letter is refused" ($LASTEXITCODE -eq 2)
 } finally {

@@ -81,8 +81,9 @@ try {
   Check "Windows shows its icon" ($red -gt 30) "($red red pixels)"
 
   $before = [Hand]::Shown($consoles)
-  Start-Process $Exe
-  Check "opening it by hand shows the first window" (Appears "DrawbloodPanel")
+  # Explorer opens it, as a double click does. From here it would find our terminal.
+  explorer.exe $Exe
+  Check "opening it by hand shows the first window" (Until { There "DrawbloodPanel" } 15000)
   Start-Sleep -Milliseconds 1300
   Check "and no console" ([Hand]::Shown($consoles) -eq $before)
   $null = Photo "welcome"
@@ -138,8 +139,8 @@ try {
   [Hand]::Key(27); Check "Esc closes the settings" (Goes "DrawbloodPanel")
   Check "and Drawblood keeps waiting" (There "DrawbloodHome")
 
-  Start-Process $Exe
-  Check "another copy offers to update" (Appears "DrawbloodPanel"); Start-Sleep -Milliseconds 1200
+  explorer.exe $Exe
+  Check "another copy offers to update" (Until { There "DrawbloodPanel" } 15000); Start-Sleep -Milliseconds 1200
   $null = Photo "update"
   ClickAt 220 280
   Check "and does" (Until { (There "DrawbloodPanel") -and (Get-Process drawblood -ErrorAction SilentlyContinue).Path -eq $there } 10000)

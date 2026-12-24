@@ -90,6 +90,11 @@ fn choose(o: Options) -> Option<(Rect, Shot)> needs { Win } {
                 // Esc or the right button.
                 going = false
                 break
+            } else if code == M_STOP {
+                // Drawblood should end. That is for the loop outside of this one.
+                let _ = Win.post(m.hwnd, M_STOP, 0, 0)
+                going = false
+                break
             } else if code == WM_PAINT && m.hwnd == h {
                 let _ = Win.validate(h, 0)
                 paint(h, draw(shot, l, screen))
