@@ -25,6 +25,7 @@ extern service Shell {
     fn default_item(menu: u64, id: u32, by: u32) -> i32 = "SetMenuDefaultItem"
     fn track_menu(menu: u64, flags: u32, x: i32, y: i32, none: i32, h: u64, rect: u64) -> i32 = "TrackPopupMenu"
     fn destroy_menu(menu: u64) -> i32 = "DestroyMenu"
+    fn allow_front(who: u32) -> i32 = "AllowSetForegroundWindow"
     fn send(h: u64, m: u32, w: u64, l: u64) -> i64 = "SendMessageW"
     fn track_mouse(mut t: TRACK) -> i32 = "TrackMouseEvent"
     fn capture(h: u64) -> u64 = "SetCapture"

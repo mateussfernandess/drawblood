@@ -19,7 +19,7 @@ Package {
             "EmptyClipboard", "SetClipboardData", "CloseClipboard", "GetDC", "ReleaseDC", "CreateCompatibleDC",
             "DeleteDC", "CreateCompatibleBitmap", "SelectObject", "DeleteObject", "BitBlt", "GetDIBits",
             "SetDIBitsToDevice", "DwmGetWindowAttribute", "DwmSetWindowAttribute", "GetDpiForMonitor",
-            "LoadLibraryW", "AttachConsole", "GetFileType", "CreateFileW", "GetUserDefaultUILanguage",
+            "LoadLibraryW", "AttachConsole", "AllowSetForegroundWindow", "GetFileType", "CreateFileW", "GetUserDefaultUILanguage",
             "RegisterWindowMessageW", "Shell_NotifyIconW", "LoadImageW", "DestroyIcon", "CreatePopupMenu",
             "AppendMenuW", "SetMenuDefaultItem", "TrackPopupMenu", "DestroyMenu", "SendMessageW",
             "TrackMouseEvent", "SetCapture", "ReleaseCapture", "GetDpiForWindow", "AdjustWindowRectExForDpi",

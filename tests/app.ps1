@@ -19,6 +19,7 @@ public static class Hand {
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
@@ -50,6 +51,12 @@ function Until($test, $ms = 5000) {
   $false
 }
 function There($class) { [Hand]::FindWindowW($class, [NullString]::Value) -ne [IntPtr]::Zero }
+# The window that would get a click on the panel is the panel.
+function InFront() {
+  $h = [Hand]::FindWindowW("DrawbloodPanel", [NullString]::Value); $r = New-Object Hand+R; [void][Hand]::GetWindowRect($h, [ref]$r)
+  $p = New-Object Hand+P; $p.X = [int](($r.L + $r.Rt) / 2); $p.Y = [int](($r.T + $r.B) / 2)
+  $h -ne [IntPtr]::Zero -and [Hand]::WindowFromPoint($p) -eq $h
+}
 function Around() {
   Get-Process drawblood -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "      running: $($_.Id) $($_.Path)" }
   Write-Host "      home $(There 'DrawbloodHome'), panel $(There 'DrawbloodPanel'), overlay $(There 'DrawbloodView')"
@@ -91,6 +98,7 @@ try {
   Start-Sleep -Milliseconds 1300
   Check "and no console" ([Hand]::Shown($consoles) -eq $before)
   $null = Photo "welcome"
+  Check "in front of the other windows" (InFront)
   ClickAt 220 280
   Check "the settings open after installing" (Until { (There "DrawbloodHome") -and (There "DrawbloodPanel") } 10000)
   Start-Sleep -Milliseconds 1300
@@ -101,7 +109,8 @@ try {
   Check "it opens with Windows" ((Get-ItemProperty $run -ErrorAction SilentlyContinue).Drawblood -eq "`"$there`" --detached")
   Check "it's in the list of apps" ((Get-ItemProperty $app -ErrorAction SilentlyContinue).DisplayName -eq "Drawblood")
   Check "no console after installing" ([Hand]::Shown($consoles) -eq $before)
-  $a = Photo "settings"
+  $null = Photo "settings"
+  Check "the settings are in front" (InFront)
 
   ClickAt 380 330
   Check "a switch is kept" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Darken -eq 1)
@@ -141,7 +150,7 @@ try {
   [void][Hand]::PostMessageW([IntPtr]0xffff, [Hand]::RegisterWindowMessageW("TaskbarCreated"), [UIntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
 
   & $Exe settings | Out-Null
-  Check "drawblood settings opens them again" (Appears "DrawbloodPanel"); Start-Sleep -Milliseconds 300
+  Check "drawblood settings opens them again" ((Appears "DrawbloodPanel") -and (Until { InFront })); Start-Sleep -Milliseconds 300
   Check "with what was chosen" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Shortcut -eq "ctrl+shift+f9")
   [Hand]::Key(27); Check "Esc closes the settings" (Goes "DrawbloodPanel")
   Check "and Drawblood keeps waiting" (There "DrawbloodHome")

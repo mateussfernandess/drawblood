@@ -155,6 +155,7 @@ fn windows_main() -> u8 needs { Win, Shell, Com, std.sys.Fs, std.sys.Env } {
                 .Some(.Install) => {
                     let wrong = install(pt)
                     if !wrong.is_empty() { say(wrong, true); return 1 }
+                    let _ = Shell.allow_front(0xffff_ffff)
                     let _ = start(home_program(), "settings --detached")
                     return 0
                 },
@@ -164,6 +165,7 @@ fn windows_main() -> u8 needs { Win, Shell, Com, std.sys.Fs, std.sys.Env } {
         }
     }
     if waits && running != 0 {
+        let _ = Shell.allow_front(0xffff_ffff)
         // Started with Windows while it was already there: nothing to do.
         if o.verb == "settings" || !o.detached { let _ = Win.post(running, if o.verb == "run" { M_SNIP } else { M_SETTINGS }, 0, 0) }
         return 0

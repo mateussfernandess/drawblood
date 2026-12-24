@@ -59,9 +59,18 @@ fn Panel.open(mut p: Panel, title: str) needs { Win, Shell } {
     p.view.age = 0
     p.show()
     let _ = Win.show_window(p.h, 5)
-    let _ = Win.set_foreground(p.h)
+    to_front(p.h)
     p.show()
     let _ = Win.set_timer(p.h, 1, 16, 0)
+}
+
+/// Windows may refuse the first call if another program is in use. Being always on top for a moment
+/// still puts the window where it can be seen.
+fn to_front(h: u64) needs { Win } {
+    let _ = Win.set_foreground(h)
+    if Win.foreground() == h { return }
+    let _ = Win.set_window_pos(h, -1, 0, 0, 0, 0, 0x13)
+    let _ = Win.set_window_pos(h, -2, 0, 0, 0, 0, 0x13)
 }
 
 /// Gives the window the size its monitor's scale asks for, and puts it in the middle if `centre`.
@@ -158,7 +167,8 @@ fn Panel.hear(mut p: Panel, m: MSG) -> Option<Act> needs { Win, Shell } {
     .None
 }
 
-/// The first window. Returns what they chose, or `None` if they closed it.
+/// The first window. Returns what they chose, or `None` if they closed it. While it installs it stays
+/// open, because only the program in use may hand the front to the next one.
 fn welcome(pt: bool, update: bool) -> Option<Act> needs { Win, Shell } {
     let p = Panel {}
     p.view.welcome = true
@@ -170,7 +180,7 @@ fn welcome(pt: bool, update: bool) -> Option<Act> needs { Win, Shell } {
     while Win.get_message(mut m, 0, 0, 0) > 0 {
         if m.message == M_CLOSE { p.close(); return .None }
         if m.hwnd != p.h { let _ = Win.dispatch(m); continue }
-        if p.hear(m) is .Some(a) { p.close(); return .Some(a) }
+        if p.hear(m) is .Some(a) { if a != .Install { p.close() }; return .Some(a) }
     }
     .None
 }
@@ -367,7 +377,7 @@ fn live(first: Options, home: u64, pt: bool, open: bool) -> u8 needs { Win, Shel
             p.show()
         }
         if settings {
-            if p.h == 0 { p.view.follow(o); p.open("Drawblood") } else { let _ = Win.show_window(p.h, 9); let _ = Win.set_foreground(p.h) }
+            if p.h == 0 { p.view.follow(o); p.open("Drawblood") } else { let _ = Win.show_window(p.h, 9); to_front(p.h) }
         }
         if snip_in is .Some(ms) {
             // Lets the menu or the window finish closing, so it isn't in the picture.
