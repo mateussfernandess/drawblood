@@ -76,6 +76,7 @@ fn to_front(h: u64) needs { Win } {
 /// Gives the window the size its monitor's scale asks for, and puts it in the middle if `centre`.
 fn Panel.fit(mut p: Panel, centre: bool) needs { Win, Shell } {
     p.view.dpi = std.num.max(Shell.window_dpi(p.h).to_i64(), 96)
+    p.view.logo = icon(logo_size(p.view.dpi))
     let (w, h) = panel_size(p.view.welcome, p.view.dpi)
     let r = RECT { right: w.to_i32(), bottom: h.to_i32() }
     let _ = Shell.grow_for_frame(mut r, 0x00ca0000, 0, 0x40000, p.view.dpi.to_u32())
@@ -99,11 +100,6 @@ fn Panel.show(mut p: Panel) needs { Win, Shell } {
     let bmp = Win.bitmap(dc, w, h)
     let old = Win.select(mem, bmp)
     let _ = Win.put_pixels(mem, 0, 0, w.to_u32(), h.to_u32(), 0, 0, 0, h.to_u32(), g.art.px, BITMAPINFO { width: w, height: -h }, 0)
-    let icon = small_icon(g.icon.w().to_i32())
-    if icon != 0 {
-        let _ = Win.draw_icon(mem, g.icon.x0.to_i32(), g.icon.y0.to_i32(), icon, 0, 0, 0, 0, 3)
-        let _ = Shell.destroy_icon(icon)
-    }
     let _ = Shell.background(mem, 1)
     for t in g.words {
         let f = Shell.font(-(t.size * p.view.dpi / 96).to_i32(), 0, 0, 0, if t.bold { 600 } else { 400 }, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI"))

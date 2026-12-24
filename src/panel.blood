@@ -28,6 +28,8 @@ pub struct View {
     update: bool = false,
     pt: bool = false,
     dpi: i64 = 96,
+    /// `icon` in the size of the page's logo. Kept here so it's drawn once.
+    logo: Vec<u32> = Vec.new<u32>(),
     /// Milliseconds since the window opened, for the drips.
     age: i64 = DRIP_MS,
     keys: str = "ctrl+alt+d",
@@ -47,7 +49,7 @@ pub struct View {
     focus: Option<Act> = .None,
 }
 
-pub struct Page { art: Shot, words: Vec<Words>, spots: Vec<Spot>, icon: Rect }
+pub struct Page { art: Shot, words: Vec<Words>, spots: Vec<Spot> }
 
 pub fn panel_size(welcome: bool, dpi: i64) -> (i64, i64) { (PANEL_W * dpi / 96, (if welcome { 372i64 } else { 562 }) * dpi / 96) }
 
@@ -84,7 +86,8 @@ pub fn page(v: View) -> Page {
     let (w, h) = panel_size(v.welcome, v.dpi)
     let px = Vec.with_capacity<u32>((w * h).to_u64())
     for _ in 0..w * h { px.push(BLACK) }
-    let p = Page { art: Shot { w, h, px }, words: Vec.new<Words>(), spots: Vec.new<Spot>(), icon: v.box(24, 24, 48, 48) }
+    let p = Page { art: Shot { w, h, px }, words: Vec.new<Words>(), spots: Vec.new<Spot>() }
+    p.logo(v)
     // The name, on a red edge that runs.
     p.write(v.box(86, 20, 330, 30), "Drawblood", 21, true, WHITE, .Left)
     let ready = if v.welcome { say_in(v.pt, "Snip the screen in one move.", "Print da tela em um gesto.") }
@@ -99,6 +102,18 @@ pub fn page(v: View) -> Page {
 
 fn View.box(v: View, x: i64, y: i64, w: i64, h: i64) -> Rect {
     Rect { x0: x * v.dpi / 96, y0: y * v.dpi / 96, x1: (x + w) * v.dpi / 96, y1: (y + h) * v.dpi / 96 }
+}
+
+pub fn logo_size(dpi: i64) -> i64 { 48 * dpi / 96 }
+
+fn Page.logo(mut p: Page, v: View) {
+    let n = logo_size(v.dpi)
+    if v.logo.len() != (n * n).to_u64() { return }
+    let at = v.box(24, 24, 48, 48)
+    for y in 0..n { for x in 0..n {
+        let c = v.logo[(y * n + x).to_u64()]
+        p.art.dot(at.x0 + x, at.y0 + y, c & 0xffffff, c >> 24)
+    } }
 }
 
 fn Page.write(mut p: Page, at: Rect, text: str, size: i64, bold: bool, color: u32, side: Side) {

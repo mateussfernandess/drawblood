@@ -43,7 +43,7 @@ The last step gives it the icon and takes the console away.
 
 Drawblood waits next to the clock. Click the drop to snip, or right-click it for the menu.
 
-
+<img src="docs/assets/settings.png" alt="The settings window: shortcut, saving, magnifier, darkening, pointer and opening with Windows" width="442">
 
 The windows are in English, or in Portuguese if Windows is.
 
