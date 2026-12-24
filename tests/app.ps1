@@ -42,7 +42,7 @@ public static class Hand {
 [void][Hand]::SetProcessDpiAwarenessContext([IntPtr](-4))
 $script:bad = 0
 function Check($what, $ok, $more = "") {
-  if ($ok) { Write-Host "ok    $what $more" } else { Write-Host "FAIL  $what $more"; $script:bad++ }
+  if ($ok) { Write-Host "ok    $what $more" } else { Write-Host "FAIL  $what $more"; $script:bad++; Around }
 }
 function Until($test, $ms = 5000) {
   $t = [Diagnostics.Stopwatch]::StartNew()
@@ -50,6 +50,10 @@ function Until($test, $ms = 5000) {
   $false
 }
 function There($class) { [Hand]::FindWindowW($class, [NullString]::Value) -ne [IntPtr]::Zero }
+function Around() {
+  Get-Process drawblood -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "      running: $($_.Id) $($_.Path)" }
+  Write-Host "      home $(There 'DrawbloodHome'), panel $(There 'DrawbloodPanel'), overlay $(There 'DrawbloodView')"
+}
 function Appears($class) { Until { There $class } }
 function Goes($class) { Until { -not (There $class) } }
 # A place in the window, in its own units.
@@ -94,29 +98,32 @@ try {
   Check "and is the one running" ((Get-Process drawblood -ErrorAction SilentlyContinue).Path -eq $there)
   $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
   Check "it's in the Start menu" ($s.TargetPath -eq $there) "($($s.TargetPath))"
-  Check "it opens with Windows" ((Get-ItemProperty $run).Drawblood -eq "`"$there`" --detached")
-  Check "it's in the list of apps" ((Get-ItemProperty $app).DisplayName -eq "Drawblood")
+  Check "it opens with Windows" ((Get-ItemProperty $run -ErrorAction SilentlyContinue).Drawblood -eq "`"$there`" --detached")
+  Check "it's in the list of apps" ((Get-ItemProperty $app -ErrorAction SilentlyContinue).DisplayName -eq "Drawblood")
   Check "no console after installing" ([Hand]::Shown($consoles) -eq $before)
   $a = Photo "settings"
 
   ClickAt 380 330
-  Check "a switch is kept" ((Get-ItemProperty $key).Darken -eq 1)
+  Check "a switch is kept" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Darken -eq 1)
   ClickAt 380 330
-  Check "and can be put back" ((Get-ItemProperty $key).Darken -eq 0)
+  Check "and can be put back" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Darken -eq 0)
   ClickAt 380 440
-  Check "opening with Windows can be turned off" ($null -eq (Get-ItemProperty $run).Drawblood)
+  Check "opening with Windows can be turned off" ($null -eq (Get-ItemProperty $run -ErrorAction SilentlyContinue).Drawblood)
   ClickAt 380 440
   ClickAt 330 162; [Hand]::Key(68); Start-Sleep -Milliseconds 200
-  Check "a bare letter isn't taken as the shortcut" ((Get-ItemProperty $key).Shortcut -eq "ctrl+alt+d")
+  Check "a bare letter isn't taken as the shortcut" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Shortcut -eq "ctrl+alt+d")
   $null = Photo "asking"
   [Hand]::Key(17, 16, 120); Start-Sleep -Milliseconds 300
-  Check "a new shortcut is kept" ((Get-ItemProperty $key).Shortcut -eq "ctrl+shift+f9") "($((Get-ItemProperty $key).Shortcut))"
+  Check "a new shortcut is kept" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Shortcut -eq "ctrl+shift+f9") "($((Get-ItemProperty $key -ErrorAction SilentlyContinue).Shortcut))"
   [Hand]::Key(17, 16, 120)
   Check "and works" (Appears "DrawbloodView"); Start-Sleep -Milliseconds 150; [Hand]::Key(27); $null = Goes "DrawbloodView"
   [Hand]::Key(17, 18, 68); Start-Sleep -Milliseconds 400
   Check "the old one doesn't" (-not (There "DrawbloodView"))
   ClickAt 330 162; [Hand]::Key(27); Start-Sleep -Milliseconds 200; [Hand]::Key(17, 16, 120)
-  Check "Esc keeps the shortcut" ((Appears "DrawbloodView") -and (Get-ItemProperty $key).Shortcut -eq "ctrl+shift+f9"); Start-Sleep -Milliseconds 150; [Hand]::Key(27); $null = Goes "DrawbloodView"
+  Check "Esc keeps the shortcut" ((Appears "DrawbloodView") -and (Get-ItemProperty $key -ErrorAction SilentlyContinue).Shortcut -eq "ctrl+shift+f9"); Start-Sleep -Milliseconds 150; [Hand]::Key(27); $null = Goes "DrawbloodView"
+  ClickAt 330 162; [void][Hand]::SetCursorPos(5, 5); [Hand]::Key(18, 27); Start-Sleep -Milliseconds 500; [Hand]::Key(17, 16, 120)
+  Check "leaving in the middle of choosing keeps the shortcut too" (Appears "DrawbloodView"); Start-Sleep -Milliseconds 150; [Hand]::Key(27); $null = Goes "DrawbloodView"
+  & $Exe settings | Out-Null; Start-Sleep -Milliseconds 400
   ClickAt 220 505
   Check "Snip now closes the settings and snips" ((Appears "DrawbloodView") -and -not (There "DrawbloodPanel")); Start-Sleep -Milliseconds 150; [Hand]::Key(27); $null = Goes "DrawbloodView"
 
@@ -135,7 +142,7 @@ try {
 
   & $Exe settings | Out-Null
   Check "drawblood settings opens them again" (Appears "DrawbloodPanel"); Start-Sleep -Milliseconds 300
-  Check "with what was chosen" ((Get-ItemProperty $key).Shortcut -eq "ctrl+shift+f9")
+  Check "with what was chosen" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Shortcut -eq "ctrl+shift+f9")
   [Hand]::Key(27); Check "Esc closes the settings" (Goes "DrawbloodPanel")
   Check "and Drawblood keeps waiting" (There "DrawbloodHome")
 
@@ -144,13 +151,13 @@ try {
   $null = Photo "update"
   ClickAt 220 280
   Check "and does" (Until { (There "DrawbloodPanel") -and (Get-Process drawblood -ErrorAction SilentlyContinue).Path -eq $there } 10000)
-  Check "keeping the settings" ((Get-ItemProperty $key).Shortcut -eq "ctrl+shift+f9")
+  Check "keeping the settings" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Shortcut -eq "ctrl+shift+f9")
   Write-Host "memory while waiting: $([int]((Get-Process drawblood).WorkingSet64 / 1MB)) MB, private $([int]((Get-Process drawblood).PrivateMemorySize64 / 1MB)) MB"
 
-  $line = (Get-ItemProperty $app).UninstallString
+  $line = (Get-ItemProperty $app -ErrorAction SilentlyContinue).UninstallString
   $null = cmd /c "`"$line`"" 2>&1
   Check "removing it ends it" (Until { $null -eq (Get-Process drawblood -ErrorAction SilentlyContinue) })
-  Check "and leaves nothing" (Until { -not (Test-Path $there) -and -not (Test-Path (Split-Path $there)) -and -not (Test-Path $link) -and -not (Test-Path $key) -and -not (Test-Path $app) -and $null -eq (Get-ItemProperty $run).Drawblood })
+  Check "and leaves nothing" (Until { -not (Test-Path $there) -and -not (Test-Path (Split-Path $there)) -and -not (Test-Path $link) -and -not (Test-Path $key) -and -not (Test-Path $app) -and $null -eq (Get-ItemProperty $run -ErrorAction SilentlyContinue).Drawblood })
 } finally {
   & $Exe uninstall | Out-Null
 }

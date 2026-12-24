@@ -67,7 +67,7 @@ drawblood stop       stop waiting
 drawblood install    and uninstall
 ```
 
-`drawblood` remembers these options. The others use them once.
+`drawblood` remembers these options, except the delay and the language. The other commands use them once.
 
 | Option | |
 |---|---|

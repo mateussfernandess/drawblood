@@ -12,6 +12,7 @@ extern service Shell {
     fn load_library(@ptr name: [u16]) -> u64 = "LoadLibraryW"
     fn proc_number(module: u64, n: u64) -> u64 = "GetProcAddress"
     fn attach_console(who: u32) -> i32 = "AttachConsole"
+    fn file_kind(h: u64) -> u32 = "GetFileType"
     fn open_file(@ptr name: [u16], how: u32, share: u32, sec: u64, make: u32, flags: u32, like: u64) -> u64 = "CreateFileW"
     fn language() -> u16 = "GetUserDefaultUILanguage"
     fn register_message(@ptr name: [u16]) -> u32 = "RegisterWindowMessageW"

@@ -81,7 +81,8 @@ pub fn parse_args(args: Vec<str>, start: Options) -> Options fails { BadUsage } 
 fn terminal(problem: bool) -> u64 needs { Win, Shell } {
     let which = if problem { 0xfffffff4u32 } else { 0xfffffff5 }
     let out = Win.std_handle(which)
-    if out != 0 && out != 0xffff_ffff_ffff_ffffu64 { return out }
+    // When Explorer opens a program, this can be the number of a monitor instead of a file.
+    if out != 0 && out != 0xffff_ffff_ffff_ffffu64 && Shell.file_kind(out) != 0 { return out }
     if Shell.attach_console(0xffff_ffff) == 0 { return 0 }
     let screen = Shell.open_file(wide("CONOUT$"), 0x4000_0000, 3, 0, 3, 0, 0)
     if screen == 0xffff_ffff_ffff_ffffu64 { 0 } else { screen }

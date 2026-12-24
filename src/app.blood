@@ -12,6 +12,7 @@ const M_TRAY_LATER: u32 = 0x8005
 const M_ANNOUNCED: u32 = 0x8006
 const M_CLOSE: u32 = 0x8007
 const M_LOOK: u32 = 0x8009
+const M_AWAY: u32 = 0x800a
 
 /// Windows calls this one directly for a few messages that never reach the queue. It puts them in
 /// the queue and returns, so all the work still happens in one place.
@@ -22,6 +23,8 @@ fn window_proc(h: u64, m: u32, w: u64, l: i64) -> i64 needs { Win } {
     if m == 0x10 { let _ = Win.post(h, M_CLOSE, 0, 0); return 0 }
     // Paint, another scale, or the end of a move.
     if m == WM_PAINT || m == 0x2e0 || m == 0x232 { let _ = Win.post(h, M_LOOK, 0, 0) }
+    // They went to another window.
+    if m == 6 && w & 0xffff == 0 { let _ = Win.post(h, M_AWAY, 0, 0) }
     // A registered message, such as the taskbar saying that it has just started.
     if m >= 0xc000 && m <= 0xffff { let _ = Win.post(h, M_ANNOUNCED, m.to_u64(), 0) }
     Win.def_proc(h, m, w, l)
@@ -299,6 +302,9 @@ fn live(first: Options, home: u64, pt: bool, open: bool) -> u8 needs { Win, Shel
                 if p.view.asking { let _ = listen(home, o.hotkey) }
                 p.close()
                 p.view.trouble = ""
+            } else if code == M_AWAY {
+                // The old shortcut has to work there.
+                if p.view.asking { p.view.asking = false; let _ = listen(home, o.hotkey); p.show() }
             } else if p.view.asking && (code == WM_KEYDOWN || code == 0x104 || (code == 0x101 || code == 0x105) && m.wparam == 0x2c) {
                 // Print Screen only tells when it goes up.
                 let key = m.wparam.to_u32()
