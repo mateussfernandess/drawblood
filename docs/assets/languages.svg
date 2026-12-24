@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="132" viewBox="0 0 560 132" role="img" aria-label="Languages: Blood 100%">
+<rect width="560" height="132" rx="10" fill="#0a0a0a"/>
+<g fill="#dc1f3a"><rect x="28" y="54" width="504" height="12" rx="6"/>
+<path d="M96 60h12v24a6 6 0 0 1-12 0zM126 60h7v11a3.500 3.500 0 0 1-7 0zM318 60h9v36a4.500 4.500 0 0 1-9 0zM344 60h6v15a3 3 0 0 1-6 0zM468 60h11v19a5.500 5.500 0 0 1-11 0z"/>
+<circle cx="322.500" cy="109" r="3.500"/><circle cx="136" cy="99" r="6"/></g>
+<g font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" fill="#f2f2f2"><text x="28" y="36" font-size="18" font-weight="600">Languages</text></g>
+<g font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="15"><text x="150" y="104" fill="#f2f2f2" font-weight="600">Blood</text><text x="196" y="104" fill="#8a8a8a">100%</text></g>
+</svg>
