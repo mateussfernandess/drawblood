@@ -65,10 +65,12 @@ function Drag($name, $x0, $y0, $x1, $y1, $rival = "") {
   $edge = (Shoot ([int](($x0 + $x1) / 2)) ([Math]::Min($y0, $y1) - 1) 1 1).GetPixel(0, 0)
   Check "$name, the border is on the screen" (($edge.ToArgb() -band 0xffffff) -eq 0xdc1f3a) "$edge"
   $seq = [Hand]::GetClipboardSequenceNumber(); $t = [Diagnostics.Stopwatch]::StartNew(); [Hand]::Up()
-  while ([Hand]::GetClipboardSequenceNumber() -eq $seq -and $t.ElapsedMilliseconds -lt 5000) { }
+  # This process cleared the clipboard, so Windows asks it to let go: it has to answer messages.
+  while ([Hand]::GetClipboardSequenceNumber() -eq $seq -and $t.ElapsedMilliseconds -lt 5000) { [Windows.Forms.Application]::DoEvents() }
   $ms = $t.ElapsedMilliseconds
   if (-not $p.WaitForExit(1000)) { [Hand]::Key(27) }
-  Check "$name, exit code 0" ($p.WaitForExit(5000) -and $p.ExitCode -eq 0) "(got $($p.ExitCode), $ms ms)"
+  Check "$name, copied quickly" ($ms -lt 1000) "($ms ms)"
+  Check "$name, exit code 0" ($p.WaitForExit(5000) -and $p.ExitCode -eq 0) "(got $($p.ExitCode))"
   [Windows.Forms.Clipboard]::GetImage()
 }
 
