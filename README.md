@@ -69,7 +69,7 @@ There is one more command, for scripts: `drawblood grab --rect 0,0,800,600 --sav
 These are things people keep asking of the snipping tool that comes with Windows.
 
 - **Fewer steps.** Let go of the mouse and it's done.
-- **Speed.** On GitHub's Windows machine, the overlay is up 47 ms after the shortcut, and the picture is on the clipboard 9 ms after you let go. [The test](tests/windows.ps1) prints these numbers on every run.
+- **Speed.** On GitHub's Windows machine, the overlay is up 46 to 63 ms after the shortcut, and the picture is on the clipboard 7 to 9 ms after you let go. On a desktop with three monitors, that was 77 ms and 9 to 23 ms. [The test](tests/windows.ps1) prints these numbers on every run.
 - **No grey sheet over the screen.** You see the real colours while you choose. `--dim` brings the sheet back.
 - **Nothing in the way.** The screen is frozen before the overlay opens, so open menus stay in the picture and the overlay never does.
 - **No surprise files.** Snips are saved only where you say, named how you say.
