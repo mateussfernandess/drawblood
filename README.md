@@ -106,7 +106,7 @@ The result is lossless and 470 MB, so FFmpeg squeezed it into the MP4 above. Tha
 
 ### Known limits
 
-It has been tried on one monitor only. If your second one misbehaves, please [open an issue](https://github.com/mateussfernandess/drawblood/issues). Blood is early pre-alpha, so expect this to need changes when the language moves.
+It has been tried on one desktop with three monitors, one of them vertical and one at another scale ([the test](tests/monitors.ps1)). If yours misbehave, please [open an issue](https://github.com/mateussfernandess/drawblood/issues). Blood is early pre-alpha, so expect this to need changes when the language moves.
 
 Not affiliated with Microsoft or Anomaly. [MIT](LICENSE).
 

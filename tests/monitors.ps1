@@ -87,6 +87,8 @@ try {
     Write-Host "$n $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
     $x = $b.X + [int]($b.Width / 2) - 200; $y = $b.Y + [int]($b.Height / 2) - 150
     $want = Shoot $x $y 401 301
+    $colours = @{}; for ($j = 0; $j -lt 300; $j += 7) { for ($i = 0; $i -lt 400; $i += 7) { $colours[$want.GetPixel($i, $j).ToArgb()] = 1 } }
+    Check "$n, there is something to photograph" ($colours.Count -gt 100) "($($colours.Count) colours)"
     $got = Drag $n $x $y ($x + 400) ($y + 300)
     $d = Differ $got $want
     Check "$n, the picture matches" ($d -eq 0) "($(if ($got) { "$($got.Width)x$($got.Height)" } else { 'no picture' }), $d pixels differ)"
