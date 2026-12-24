@@ -49,6 +49,8 @@ function Drag($name, $x0, $y0, $x1, $y1) {
   [void][Hand]::SetCursorPos($x0, $y0); Start-Sleep -Milliseconds 60; [Hand]::Down()
   foreach ($k in 1..10) { [void][Hand]::SetCursorPos($x0 + [int](($x1 - $x0) * $k / 10), $y0 + [int](($y1 - $y0) * $k / 10)); Start-Sleep -Milliseconds 15 }
   Start-Sleep -Milliseconds 200
+  $edge = (Shoot ([int](($x0 + $x1) / 2)) ([Math]::Min($y0, $y1) - 1) 1 1).GetPixel(0, 0)
+  Check "$name, the border is on the screen" (($edge.ToArgb() -band 0xffffff) -eq 0xdc1f3a) "$edge"
   $seq = [Hand]::GetClipboardSequenceNumber(); $t = [Diagnostics.Stopwatch]::StartNew(); [Hand]::Up()
   while ([Hand]::GetClipboardSequenceNumber() -eq $seq -and $t.ElapsedMilliseconds -lt 5000) { }
   $ms = $t.ElapsedMilliseconds

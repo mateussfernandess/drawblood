@@ -87,7 +87,8 @@ try {
   Start-Sleep -Milliseconds 900
   (Screen $screen.X $screen.Y $screen.Width $screen.Height).Save("$Out\overlay.png")
   $o = [Drawing.Image]::FromFile("$Out\overlay.png")
-  Check "the border is on the screen" ((($o.GetPixel(300, 149).ToArgb()) -band 0xffffff) -eq 0xdc1f3a) "$($o.GetPixel(300, 149))"
+  $edge = $o.GetPixel(300 - $screen.X, 149 - $screen.Y)
+  Check "the border is on the screen" (($edge.ToArgb() -band 0xffffff) -eq 0xdc1f3a) "$edge"
   $seq = [Hand]::GetClipboardSequenceNumber(); $t = [Diagnostics.Stopwatch]::StartNew(); [Hand]::Up()
   while ([Hand]::GetClipboardSequenceNumber() -eq $seq -and $t.ElapsedMilliseconds -lt 5000) { }
   Write-Host "time from letting go to the clipboard: $($t.ElapsedMilliseconds) ms"
