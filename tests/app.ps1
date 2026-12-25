@@ -57,6 +57,13 @@ function InFront() {
   $p = New-Object Hand+P; $p.X = [int](($r.L + $r.Rt) / 2); $p.Y = [int](($r.T + $r.B) / 2)
   $h -ne [IntPtr]::Zero -and [Hand]::WindowFromPoint($p) -eq $h
 }
+# With the mouse outside of the window there is nothing to do, so it must use no processor time.
+function Rests($what) {
+  [void][Hand]::SetCursorPos(400, 300); Start-Sleep -Milliseconds 200; [void][Hand]::SetCursorPos(2, 2); Start-Sleep -Milliseconds 400
+  $a = (Get-Process drawblood | Measure-Object CPU -Sum).Sum; Start-Sleep -Milliseconds 1500
+  $b = (Get-Process drawblood | Measure-Object CPU -Sum).Sum
+  Check "$what rests when the mouse leaves" ($b - $a -lt 0.15) "($([int](1000 * ($b - $a))) ms of 1500)"
+}
 function Around() {
   Get-Process drawblood -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "      running: $($_.Id) $($_.Path)" }
   Write-Host "      home $(There 'DrawbloodHome'), panel $(There 'DrawbloodPanel'), overlay $(There 'DrawbloodView')"
@@ -99,6 +106,7 @@ try {
   Check "and no console" ([Hand]::Shown($consoles) -eq $before)
   $null = Photo "welcome"
   Check "in front of the other windows" (InFront)
+  Rests "the first window"
   ClickAt 220 280
   Check "the settings open after installing" (Until { (There "DrawbloodHome") -and (There "DrawbloodPanel") } 10000)
   Start-Sleep -Milliseconds 1300
@@ -111,6 +119,7 @@ try {
   Check "no console after installing" ([Hand]::Shown($consoles) -eq $before)
   $null = Photo "settings"
   Check "the settings are in front" (InFront)
+  Rests "the settings window"
 
   ClickAt 380 330
   Check "a switch is kept" ((Get-ItemProperty $key -ErrorAction SilentlyContinue).Darken -eq 1)
