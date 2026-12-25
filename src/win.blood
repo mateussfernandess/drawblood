@@ -51,6 +51,7 @@ extern service Win {
     fn my_path(module: u64, @ptr mut buf: [u16], n: u32) -> u32 = "GetModuleFileNameW"
     fn command_line() -> u64 = "GetCommandLineW"
     fn text_len(at: u64) -> i32 = "lstrlenW"
+    fn read_rect(mut to: RECT, from: u64, bytes: u64) = "RtlMoveMemory"
     fn read_text(@ptr mut to: [u16], from: u64, bytes: u64) = "RtlMoveMemory"
     fn create_process(@ptr app: [u16], @ptr mut line: [u16], proc_sec: u64, thread_sec: u64, inherit: i32, flags: u32, env: u64, dir: u64, @ptr startup: [u64], @ptr mut info: [u64]) -> i32 = "CreateProcessW"
     fn close_handle(h: u64) -> i32 = "CloseHandle"

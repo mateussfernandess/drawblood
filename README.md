@@ -102,7 +102,7 @@ What the built-in tool does and this one doesn't: text recognition, drawing on t
 GitHub can't say it yet, so we will.
 
 - [`win.blood`](src/win.blood) and [`shell.blood`](src/shell.blood) declare the Win32 functions and structures, and that's the whole bridge. The folder picker and the Start menu shortcut are COM objects, called through their tables.
-- **Windows calls back into Blood in one place**, [a few lines long](src/app.blood). It puts the message in the queue and returns. The overlay doesn't need even that: it uses Windows' own `DefWindowProcW`.
+- **Windows calls back into Blood in one place**, [a short procedure](src/app.blood). It puts messages in the queue and returns. The overlay doesn't need even that: it uses Windows' own `DefWindowProcW`.
 - [`panel.blood`](src/panel.blood) draws the settings the same way the overlay is drawn. Windows only writes the words.
 - [`icon.blood`](src/icon.blood) is the icon, as a formula. [`dress`](dress/src/main.blood) draws it in nine sizes and writes it into the exe, with no resource compiler.
 - [`stage.blood`](src/stage.blood) draws the overlay, pixel by pixel, with no Windows in it. That's why the drips and the drop-shaped loupe have tests that run anywhere.

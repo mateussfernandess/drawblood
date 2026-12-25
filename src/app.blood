@@ -21,6 +21,13 @@ fn window_proc(h: u64, m: u32, w: u64, l: i64) -> i64 needs { Win } {
     if m == M_TRAY { let _ = Win.post(h, M_TRAY_LATER, w, l); return 0 }
     // Close was asked for. Destroying the window waits until we are out of here.
     if m == 0x10 { let _ = Win.post(h, M_CLOSE, 0, 0); return 0 }
+    // Another scale. Windows says where the window has to go to stay on the new monitor; choosing
+    // the place ourselves could send it back and forth between two of them.
+    if m == 0x2e0 {
+        let r = RECT {}
+        Win.read_rect(mut r, l.to_u64(), 16)
+        let _ = Win.set_window_pos(h, 0, r.left, r.top, r.right - r.left, r.bottom - r.top, 0x14)
+    }
     // Paint, another scale, or the end of a move.
     if m == WM_PAINT || m == 0x2e0 || m == 0x232 { let _ = Win.post(h, M_LOOK, 0, 0) }
     // They went to another window.
