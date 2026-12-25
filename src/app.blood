@@ -140,7 +140,9 @@ fn Panel.hear(mut p: Panel, m: MSG) -> Option<Act> needs { Win, Shell } {
         if p.view.age < DRIP_MS { p.show() } else { let _ = Win.set_timer(p.h, 1, 0x7fff_ffff, 0) }
     } else if code == WM_MOUSEMOVE || code == 0x2a3 {
         let now: Option<Act> = if code == 0x2a3 { .None } else { hit(p.spots, low16(m.lparam), low16(m.lparam >> 16)) }
-        let _ = Shell.track_mouse(mut TRACK { h: p.h })
+        // Asks to be told when the mouse leaves. Asking again once it has left would get an answer
+        // at once, and again, and nothing else would be heard.
+        if code == WM_MOUSEMOVE { let _ = Shell.track_mouse(mut TRACK { h: p.h }) }
         if now != p.view.hot { p.view.hot = now; p.show() }
     } else if code == 0x201 || code == 0x203 {
         p.down = hit(p.spots, low16(m.lparam), low16(m.lparam >> 16))

@@ -238,6 +238,9 @@ fn install(pt: bool) -> str needs { Win, Shell, Com, std.sys.Fs } {
             return say_in(pt, "Windows didn't let me copy the program.", "O Windows não deixou copiar o programa.")
         }
     }
+    // The copy keeps the "came from the internet" mark, and Windows would ask about it at every
+    // start. They have just answered that by installing.
+    let _ = Shell.remove_file(wide("$to:Zone.Identifier"))
     // Releases before 0.2 were started by a shortcut in this folder.
     let _ = Shell.remove_file(wide("${known_folder(7)}\\Drawblood.lnk"))
     let _ = write_shortcut(start_shortcut(), to, home_folder())

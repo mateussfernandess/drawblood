@@ -1,7 +1,7 @@
 /// The command line, and the program that waits for the shortcut.
 namespace drawblood
 
-pub const VERSION: str = "0.2.0"
+pub const VERSION: str = "0.2.1"
 const HOME: str = "DrawbloodHome"
 const HELP: str = r#"drawblood: a snipping tool for Windows, in Blood
 

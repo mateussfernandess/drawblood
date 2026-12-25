@@ -176,6 +176,13 @@ try {
   $null = cmd /c "`"$line`"" 2>&1
   Check "removing it ends it" (Until { $null -eq (Get-Process drawblood -ErrorAction SilentlyContinue) })
   Check "and leaves nothing" (Until { -not (Test-Path $there) -and -not (Test-Path (Split-Path $there)) -and -not (Test-Path $link) -and -not (Test-Path $key) -and -not (Test-Path $app) -and $null -eq (Get-ItemProperty $run -ErrorAction SilentlyContinue).Drawblood })
+
+  # Downloaded and installed from a terminal.
+  Set-Content $Exe -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
+  & $Exe install | Write-Host
+  Check "drawblood install works too" (Until { (There "DrawbloodHome") -and (Get-Process drawblood -ErrorAction SilentlyContinue).Path -eq $there })
+  Check "the installed copy isn't marked as downloaded" ($null -eq (Get-Item $there -Stream Zone.Identifier -ErrorAction SilentlyContinue))
+  Remove-Item $Exe -Stream Zone.Identifier
 } finally {
   & $Exe uninstall | Out-Null
 }
